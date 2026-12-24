@@ -1,0 +1,16 @@
+{
+  "base-directory": "downloads",
+  "extractor": {
+    "twitter": {
+      "cookies": "x.com_cookies.txt",
+      "videos": true,
+      "retweets": false,
+      "quoted": false,
+      "replies": false,
+      "sleep-request": [0.1, 0.3],
+      "sleep": [0.1, 0.3],
+      "directory": [],
+      "filename": "{tweet_id}_{author[name]}_{num}.{extension}"
+    }
+  }
+}
