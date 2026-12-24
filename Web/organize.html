@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>相簿整理</title>
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/organize.css">
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← 首頁</a>
+
+    <main>
+      <section id="gallery" class="panel" aria-label="相簿瀏覽">
+        <div class="toolbar">
+          <div class="toolbar-group toolbar-sort">
+            <label class="hint" for="msort">排序</label>
+            <select id="msort" class="sel">
+              <option value="count-desc" selected>照片數量（多 → 少）</option>
+              <option value="mtime-desc">時間（新 → 舊）</option>
+              <option value="mtime-asc">時間（舊 → 新）</option>
+              <option value="author">作者名稱</option>
+            </select>
+            <button id="fscan" type="button" class="btn">重新整理</button>
+            <button id="trashBtn" type="button" class="btn trash-btn" aria-pressed="false">
+              <span id="trashBtnLabel">垃圾桶</span>
+              <span id="trashCount" class="trash-count">0</span>
+            </button>
+          </div>
+        </div>
+
+        <p id="note" class="note" role="status" aria-live="polite"></p>
+
+        <div id="folders" class="folders" aria-label="子相簿列表"></div>
+
+        <section id="tagpanel" class="tagpanel" aria-label="標籤篩選">
+          <div class="tagpanel-head">
+            <div class="tagpanel-title">
+              <strong>標籤篩選</strong>
+              <div class="tag-search-box">
+                <input id="tagSearchInput" class="inp tag-search-inp" type="search" placeholder="搜尋標籤或檔名…" autocomplete="off" aria-label="搜尋標籤或檔名">
+                <button id="tagSearchClear" type="button" class="tag-search-clear" aria-label="清除標籤搜尋" hidden>×</button>
+              </div>
+            </div>
+            <div class="toolbar-group">
+              <select id="fmode" class="sel" aria-label="篩選條件">
+                <option value="any">符合任一標籤</option>
+                <option value="all">符合全部標籤</option>
+              </select>
+              <button id="fclear" type="button" class="btn" hidden>清除篩選</button>
+            </div>
+          </div>
+          <div id="filterchips" class="chips"></div>
+          <p id="nofilter" class="hint" hidden>這個相簿目前沒有標籤。</p>
+        </section>
+
+        <div class="grid-top-bar">
+          <div class="grid-head">
+            <h2 id="gtitle">全部相簿</h2>
+            <span id="gcount" class="hint"></span>
+          </div>
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <button id="nsfwFilterBtn" type="button" class="chip nsfw-chip" aria-pressed="false">18+</button>
+              <button id="pickModeBtn" type="button" class="btn" aria-pressed="false">多選</button>
+              <button id="pickAllBtn" type="button" class="btn" hidden>全選</button>
+              <button id="batchTrashBtn" type="button" class="btn danger" hidden>移至垃圾桶 (0)</button>
+              <button id="batchRestoreBtn" type="button" class="btn" hidden>復原所選 (0)</button>
+              <button id="emptyTrashBtn" type="button" class="btn danger" hidden>清空垃圾桶</button>
+            </div>
+          </div>
+          <div id="batchTagBar" class="batch-tagbar" hidden>
+            <form id="batchTagForm" class="batch-tag-form">
+              <label for="batchTagInput" class="hint">批次加標籤</label>
+              <input id="batchTagInput" class="inp" type="text" list="taglist" placeholder="輸入標籤，可用逗號或空白分隔">
+              <button id="batchTagAddBtn" type="submit" class="btn primary">套用到所選</button>
+            </form>
+            <div id="batchTagQuick" class="chips" aria-label="快速套用常用標籤"></div>
+          </div>
+          <p id="selcount" class="hint">點縮圖進入單檔檢視，或按「多選」批次操作</p>
+        </div>
+        <div id="grid" class="grid" aria-live="polite"></div>
+        <p id="gempty" class="hint"></p>
+      </section>
+
+      <section id="detail" class="panel detail" aria-label="單檔檢視" hidden>
+        <div class="detail-bar">
+          <button id="dback" type="button" class="btn">← 返回相簿</button>
+          <div class="toolbar-group">
+            <button id="dprev" type="button" class="btn">上一則</button>
+            <span id="dpos" class="hint"></span>
+            <button id="dnext" type="button" class="btn">下一則</button>
+          </div>
+        </div>
+
+        <div class="detail-main">
+          <div class="dphoto">
+            <img id="dimg" alt="">
+            <video id="dvideo" controls playsinline preload="metadata" hidden></video>
+          </div>
+
+          <aside class="dside">
+            <div class="dblock dblock-fixed">
+              <div class="dblock-head">
+                <h3>目前標籤</h3>
+                <p id="dnote" class="note dnote-inline" role="status" aria-live="polite"></p>
+              </div>
+              <div id="dtags" class="chips dblock-scroll"></div>
+              <p id="dnotag" class="hint" hidden>尚未加上標籤。</p>
+            </div>
+
+            <div class="dblock dblock-fixed dblock-used">
+              <h3>常用標籤</h3>
+              <div id="dused" class="chips dblock-scroll"></div>
+              <p id="dnoused" class="hint" hidden>尚無常用標籤。</p>
+            </div>
+
+            <form id="dform" class="dblock">
+              <label for="dinput">新增標籤</label>
+              <div class="dform-row">
+                <input id="dinput" class="inp" type="text" list="taglist" placeholder="輸入標籤，可用逗號或空白分隔">
+                <button id="dadd" type="submit" class="btn primary">加入</button>
+              </div>
+              <datalist id="taglist"></datalist>
+            </form>
+
+            <div class="dactions">
+              <a id="dtweetlink" class="btn primary-lite dtweetlink-btn" target="_blank" rel="noopener noreferrer" hidden>開啟原貼文 ↗</a>
+              <button id="drestore" type="button" class="btn" hidden>復原回原相簿</button>
+              <button id="ddelete" type="button" class="btn danger">移至垃圾桶</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="orgModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="orgModalTitle" aria-hidden="true" hidden>
+    <div class="modal-card">
+      <h2 id="orgModalTitle">確認操作</h2>
+      <p id="orgModalDesc" class="hint"></p>
+      <div class="modal-actions">
+        <button id="orgModalCancel" type="button" class="btn">取消</button>
+        <button id="orgModalConfirm" type="button" class="btn danger">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/common.js"></script>
+  <script src="js/download_widget.js"></script>
+  <script src="js/organize.js"></script>
+</body>
+</html>

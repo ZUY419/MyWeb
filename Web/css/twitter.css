@@ -1,0 +1,88 @@
+.tw-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 24px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+}
+.tw-form {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) minmax(160px, 1.2fr) repeat(2, auto) minmax(180px, auto);
+  gap: 10px;
+  align-items: center;
+}
+.tw-form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tw-quick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.tw-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; }
+.tw-panel input[type="text"],
+.tw-panel input[type="search"],
+.tw-panel select {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 18, 22, 0.72);
+  color: inherit;
+  font-size: 14px;
+}
+.tw-panel input:focus {
+  outline: none;
+  border-color: rgba(92, 225, 198, 0.65);
+  box-shadow: 0 0 0 3px rgba(92, 225, 198, 0.14);
+  background: rgba(18, 22, 27, 0.92);
+}
+.tw-panel .btn { height: 38px; padding: 0 14px; border-radius: 10px; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tw-panel .btn.active { border-color: rgba(92, 225, 198, 0.7); background: rgba(92, 225, 198, 0.14); color: #8af2dc; }
+.tw-panel .btn.primary-lite { background: rgba(92, 225, 198, 0.16); border-color: rgba(92, 225, 198, 0.45); color: #9bf7e4; font-weight: 600; }
+.tw-panel .btn.primary-lite:hover { background: rgba(92, 225, 198, 0.24); }
+.tw-panel .note:empty { display: none; }
+
+@media (max-width: 1120px) {
+  .tw-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tw-form > .btn,
+  .tw-form-actions { grid-column: span 1; }
+}
+@media (max-width: 680px) {
+  .tw-form,
+  .tw-quick,
+  .tw-toolbar { grid-template-columns: minmax(0, 1fr); }
+}
+
+#twList,
+.tw-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+  margin-bottom: 0;
+}
+@media (max-width: 960px) { #twList, .tw-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { #twList, .tw-list { grid-template-columns: minmax(0, 1fr); } }
+
+.tw-card { padding: 0; overflow: hidden; gap: 0; display: flex; flex-direction: column; }
+.tw-hero { position: relative; height: 112px; background: var(--stage); }
+.tw-banner { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tw-avatar { position: absolute; left: 14px; bottom: -26px; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 3px solid var(--surface); background: var(--surface); }
+.tw-body { padding: 34px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.tw-body a { overflow-wrap: anywhere; word-break: break-word; }
+
+.tw-status { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); width: fit-content; }
+.tw-status.alive { color: #12b76a; border-color: rgba(18, 183, 106, .45); }
+.tw-status.check { color: #f79009; border-color: rgba(247, 144, 9, .45); }
+.tw-status.dead { color: var(--danger); border-color: rgba(249, 112, 102, .45); }
+
+.tw-actions { display: flex; gap: 8px; align-items: stretch; justify-content: center; width: 100%; margin-top: auto; padding-top: 4px; }
+.tw-actions .btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+.tw-actions .tw-edit,
+.tw-actions .tw-dl { flex: 1 1 0; min-width: 0; }
+.tw-actions .tw-del { flex: 0 0 auto; padding-inline: 14px; background: #b91c1c; border-color: #dc2626; color: #fff; }
+.tw-actions .tw-del:hover { background: #991b1b; border-color: #ef4444; }
+
+.tw-modal-backdrop { position: fixed; inset: 0; z-index: 999; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.65); }
+.tw-modal { width: min(420px, 100%); padding: 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+.tw-modal h2 { margin: 0; font-size: 1.05rem; }
+.tw-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }

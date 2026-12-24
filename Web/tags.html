@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>標籤編輯</title>
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/tags.css">
+</head>
+
+<body>
+  <div class="wrap">
+    <a class="back" href="index.html">← 首頁</a>
+
+    <main>
+      <section class="panel tags-panel" aria-label="標籤圖片編輯">
+        <div class="tags-toolbar">
+          <div class="tags-title-group">
+            <h2>標籤編輯</h2>
+            <span id="tagTotalCount" class="hint">0 個標籤</span>
+          </div>
+          <div class="tags-actions">
+            <input id="tagSearch" class="inp" type="search" placeholder="搜尋標籤名稱…">
+            <button id="tagRefresh" type="button" class="btn">重新整理</button>
+          </div>
+        </div>
+
+        <p id="note" class="note" role="status" aria-live="polite"></p>
+
+        <div id="tagGrid" class="tag-grid" aria-live="polite"></div>
+        <p id="tagEmpty" class="hint" hidden>目前還沒有任何標籤，可以先在「相簿整理」幫照片加上標籤。</p>
+      </section>
+    </main>
+  </div>
+
+  <!-- 標籤圖片編輯器彈窗（支援 Ctrl+V 剪貼簿、選檔、旋轉、鏡像、調色、可移動 16:10 框、重新命名、刪除標籤） -->
+  <div id="tagEditModal" class="tag-modal-backdrop" hidden aria-hidden="true">
+    <div class="tag-modal-card" role="dialog" aria-modal="true" aria-labelledby="tagEditTitle">
+      <div class="tag-modal-head">
+        <h3 id="tagEditTitle">編輯標籤圖片</h3>
+        <div class="tag-modal-head-ops">
+          <button id="tePasteBtn" type="button" class="btn">貼上剪貼簿</button>
+          <button id="teFileBtn" type="button" class="btn">選擇檔案</button>
+          <button id="teCloseBtn" type="button" class="btn">關閉</button>
+        </div>
+      </div>
+
+      <div class="tag-modal-body">
+        <div id="teStage" class="te-stage">
+          <canvas id="teCanvas"></canvas>
+          <div id="tePreviewFrame" class="te-preview-frame" hidden></div>
+        </div>
+
+        <div class="te-side">
+          <div class="te-scroll">
+            <div class="te-group">
+              <label class="hint" for="teTagNameInput">標籤名稱</label>
+              <div class="te-rename-row">
+                <input id="teTagNameInput" class="inp" type="text" placeholder="輸入新標籤名稱…">
+                <button id="teRenameBtn" type="button" class="btn">重新命名</button>
+              </div>
+              <button id="teDeleteTagBtn" type="button" class="btn danger">刪除標籤</button>
+            </div>
+
+            <div class="te-group">
+              <span class="hint">變形與歷史</span>
+              <div class="te-grid-2">
+                <button id="teRotL" type="button" class="btn">↺ 左轉</button>
+                <button id="teRotR" type="button" class="btn">↻ 右轉</button>
+                <button id="teFlipH" type="button" class="btn">⇄ 鏡像</button>
+                <button id="teUndo" type="button" class="btn" disabled>復原</button>
+              </div>
+            </div>
+
+            <div class="te-group">
+              <span class="hint">色彩</span>
+              <label class="te-slider">
+                <span class="hint">亮度</span>
+                <input id="teBright" type="range" min="50" max="160" value="100">
+              </label>
+              <label class="te-slider">
+                <span class="hint">對比</span>
+                <input id="teContrast" type="range" min="50" max="160" value="100">
+              </label>
+              <button id="teApplyTone" type="button" class="btn">套用調色</button>
+            </div>
+          </div>
+
+          <div class="te-foot-ops">
+            <button id="teCopyClip" type="button" class="btn">複製到剪貼簿</button>
+            <button id="teSave" type="button" class="btn primary">儲存為標籤圖片</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <input id="hiddenTagFile" type="file" accept="image/*" hidden>
+
+  <script src="js/common.js"></script>
+  <script src="js/tags.js"></script>
+  <script src="/js/download_widget.js" defer></script>
+</body>
+</html>

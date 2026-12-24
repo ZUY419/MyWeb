@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X / Twitter 追蹤紀錄</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="css/common.css">
+<link rel="stylesheet" href="css/twitter.css">
+<script src="/js/download_widget.js" defer></script>
+</head>
+<body data-page="twitter">
+<div class="wrap">
+  <a class="back" href="index.html">← 首頁</a>
+  <header>
+    <h1>X / Twitter 追蹤紀錄</h1>
+    <p class="sub">資料會儲存在根目錄的 <code>twitter_bookmarks.json</code>，頭像與橫幅快取放在 <code>twitter_media/</code>；主頁鏈結會自動依 ID 拼成 <code>https://x.com/ID</code>。</p>
+  </header>
+
+  <section class="tw-panel" aria-label="新增或更新追蹤帳號">
+    <form class="tw-form" id="twForm" autocomplete="off">
+      <input type="text" id="twName" placeholder="名稱（例：六七六）">
+      <input type="text" id="twHandle" placeholder="ID（例：_Liu_Qi）">
+      <input type="text" id="twLast" placeholder="最後儲存推文連結，或留空">
+      <button class="btn" type="button" id="twPickAvatar" aria-pressed="true">頭像（剪貼簿）</button>
+      <button class="btn" type="button" id="twPickBanner" aria-pressed="false">橫幅（剪貼簿）</button>
+      <div class="tw-form-actions" id="twFormActions">
+        <button class="btn primary-lite" type="submit" id="twSubmit">儲存／更新</button>
+        <button class="btn" type="button" id="twFileAvatarBtn">選頭像檔</button>
+        <button class="btn" type="button" id="twFileBannerBtn" hidden>選橫幅檔</button>
+      </div>
+    </form>
+
+    <input type="file" id="twAvatarFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <input type="file" id="twBannerFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <p class="hint" id="twMediaPickNote"></p>
+
+    <div class="tw-quick">
+      <input type="text" id="twQuickUrl" placeholder="快速貼上推文網址，自動比對帳號並更新「最後儲存」">
+      <button class="btn" type="button" id="twQuickApply">更新最後儲存</button>
+    </div>
+
+    <div class="tw-toolbar">
+      <input type="search" id="twSearch" placeholder="搜尋名稱或 ID...">
+      <select id="twSort" aria-label="排序方式">
+        <option value="photo_desc" selected>最後照片更新：新 → 舊</option>
+        <option value="photo_asc">最後照片更新：舊 → 新</option>
+        <option value="default">預設排序（名稱）</option>
+      </select>
+      <button class="btn" type="button" id="twImportXlsx" hidden>匯入 Excel</button>
+      <button class="btn" type="button" id="twExport">匯出 JSON</button>
+    </div>
+
+    <p class="note" id="twNote" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="tw-list" id="twList" aria-label="追蹤帳號清單"></section>
+</div>
+
+<div class="tw-modal-backdrop" id="twDeleteModal" hidden aria-hidden="true">
+  <div class="tw-modal" role="dialog" aria-modal="true" aria-labelledby="twDeleteTitle">
+    <h2 id="twDeleteTitle">刪除追蹤帳號</h2>
+    <p class="hint" id="twDeleteDesc"></p>
+    <div class="tw-modal-actions">
+      <button class="btn" type="button" id="twDeleteCancel">取消</button>
+      <button class="btn danger" type="button" id="twDeleteConfirm">確認刪除</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/twitter.js"></script>
+</body>
+</html>

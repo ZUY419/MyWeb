@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>照片工具箱</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="css/common.css">
+<link rel="stylesheet" href="css/home.css">
+<script src="/js/download_widget.js" defer></script>
+</head>
+<body data-page="home">
+
+<div class="wrap">
+  <header>
+    <h1>照片工具箱</h1>
+    <p class="sub">把切成數塊的圖片拼回一張、替資料夾裡的照片加上標籤，或記錄 X / Twitter 追蹤帳號的儲存進度。所有處理都在你的電腦上進行。</p>
+  </header>
+
+  <main class="cards">
+    <a class="card" href="merge.html">
+      <h2>圖片合併工具</h2>
+      <p>把切成數塊的圖片拼回一張。可以調整順序、橫向或縱向拼接、間距與背景顏色，下載時檔名預設隨機。</p>
+      <span class="go">開啟 →</span>
+    </a>
+    <a class="card" href="organize.html">
+      <h2>相簿整理與標籤</h2>
+      <p>選取照片，一次加上多個標籤，再用標籤篩選，快速找到想要的照片。標籤另存成 photo_tags.json，不會動到照片本身。</p>
+      <span class="go">開啟 →</span>
+    </a>
+    <a class="card" href="tags.html">
+      <h2>標籤編輯</h2>
+      <p>為每個標籤設定代表圖片，支援點選上傳、拖曳圖片或 Ctrl+V 貼上，方便快速辨識角色與作品分類。</p>
+      <span class="go">開啟 →</span>
+    </a>
+    <a class="card" href="twitter.html">
+      <h2>X / Twitter 儲存紀錄</h2>
+      <p>管理追蹤帳號與「最後儲存」的推文連結，支援快速更新進度、匯入 Excel 與匯出 JSON。</p>
+      <span class="go">開啟 →</span>
+    </a>
+  </main>
+
+  <section class="gallery" aria-label="資料夾總覽">
+    <div class="ghead">
+      <h2>資料夾總覽</h2>
+    </div>
+    <p class="where" id="summary">正在讀取資料夾…</p>
+    <ul class="chips" id="overview"></ul>
+  </section>
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/home.js"></script>
+</body>
+</html>

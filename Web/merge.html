@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圖片合併工具</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet"></noscript>
+<link rel="stylesheet" href="css/common.css">
+<link rel="stylesheet" href="css/merge.css">
+<script src="/js/download_widget.js" defer></script>
+</head>
+<body data-page="merge">
+
+<div class="wrap">
+  <a class="back" href="index.html">← 首頁</a>
+  <header>
+    <h1>圖片合併工具</h1>
+    <p class="sub">把切成數塊的圖片拼回一張。下方會列出這個資料夾底下的所有資料夾，選一個就能瀏覽裡面的照片。</p>
+  </header>
+
+  <main class="app">
+    <section class="panel" aria-label="設定">
+      <div class="drop" id="drop">
+        <button class="btn" id="add" type="button">＋ 新增圖片</button>
+        <span class="hint">或拖放、貼上圖片</span>
+        <button class="linkbtn" id="sample" type="button">試用範例</button>
+        <input type="file" id="file" accept="image/*" multiple hidden>
+      </div>
+
+      <ol class="list" id="list" aria-label="圖片清單，由上到下為合併順序"></ol>
+
+      <div class="field">
+        <span class="lbl">拼接方向</span>
+        <div class="seg" role="group" aria-label="拼接方向">
+          <button type="button" id="dirH" aria-pressed="true">橫向 左→右</button>
+          <button type="button" id="dirV" aria-pressed="false">縱向 上→下</button>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="gap">間距 (px)</label>
+          <input type="number" id="gap" min="0" max="500" value="0" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="bg">背景顏色</label>
+          <input type="color" id="bg" value="#000000">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="fmt">輸出格式</label>
+        <select id="fmt">
+          <option value="png">PNG（無損）</option>
+          <option value="jpg">JPG</option>
+          <option value="webp">WebP</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="fname">檔名（預設隨機）</label>
+        <div class="namerow">
+          <input type="text" id="fname" autocomplete="off" spellcheck="false">
+          <span class="ext" id="ext">.png</span>
+          <button class="btn" id="dice" type="button" title="重新產生隨機檔名" aria-label="重新產生隨機檔名">🎲</button>
+        </div>
+      </div>
+
+      <button class="btn primary" id="download" type="button" disabled>下載合併結果</button>
+      <p class="note" id="note" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="stage" aria-label="預覽">
+      <div class="canvaswrap">
+        <canvas id="cv" hidden></canvas>
+        <div class="empty" id="empty">
+          <strong>還沒有圖片</strong>
+          從下方資料夾點選照片，或按「新增圖片」，合併結果會即時顯示在這裡。
+        </div>
+      </div>
+      <p class="info" id="info"></p>
+    </section>
+  </main>
+
+  <section class="gallery" aria-label="從資料夾挑照片">
+    <div class="ghead">
+      <div>
+        <h2 id="gtitle">從資料夾挑照片</h2>
+        <p class="where" id="where"></p>
+      </div>
+      <span class="gcount" id="gcount"></span>
+      <div class="gactions">
+        <select id="gsort" aria-label="相簿與檔案排序">
+          <option value="count-desc" selected>檔案數量 多→少</option>
+          <option value="mtime-desc">修改日期 新→舊</option>
+          <option value="mtime-asc">修改日期 舊→新</option>
+          <option value="name">檔名 A→Z</option>
+        </select>
+        <button class="btn" type="button" id="gall" disabled>全部加入</button>
+        <button class="btn" type="button" id="gnone">清除清單</button>
+        <button class="btn" type="button" id="fscan">重新掃描</button>
+      </div>
+    </div>
+    <div class="chips tw-folder-scroll" id="folders" role="group" aria-label="資料夾清單"></div>
+    <p class="gempty" id="gempty"></p>
+    <div class="grid" id="grid"></div>
+  </section>
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/merge.js"></script>
+</body>
+</html>
