@@ -247,9 +247,98 @@ def save_tags(root: Path, photos):
     _TAG_CACHE.update(sig=_tag_sig(path), photos=data["photos"])
 
 
-def apply_tags(root: Path, files, add, remove):
+def _normalize_parent_list(val) -> list[str]:
+    if isinstance(val, str):
+        items = [val]
+    elif isinstance(val, list):
+        items = val
+    else:
+        return []
+    out, seen = [], set()
+    for x in items:
+        s = str(x or "").strip()
+        k = s.casefold()
+        if s and k not in seen:
+            seen.add(k)
+            out.append(s)
+    return out
+
+
+def _get_ancestors(tag: str, parents: dict) -> list[str]:
+    out = []
+    seen = {str(tag or "").strip().casefold()}
+    parent_by_cf = {}
+    for k, v in (parents or {}).items():
+        ck = str(k or "").strip().casefold()
+        plist = _normalize_parent_list(v)
+        if ck and plist:
+            parent_by_cf[ck] = plist
+    queue = [str(tag or "").strip().casefold()]
+    while queue:
+        cur = queue.pop(0)
+        for par in parent_by_cf.get(cur, []):
+            pk = par.casefold()
+            if pk in seen:
+                continue
+            seen.add(pk)
+            out.append(par)
+            queue.append(pk)
+    return out
+
+
+def _expand_tags_with_parents(tags: list[str], parents: dict) -> list[str]:
+    out = []
+    seen = set()
+    for t in tags:
+        k = t.casefold()
+        if k not in seen:
+            seen.add(k)
+            out.append(t)
+        for anc in _get_ancestors(t, parents):
+            ak = anc.casefold()
+            if ak not in seen:
+                seen.add(ak)
+                out.append(anc)
+    return out
+
+
+def _save_tag_meta(
+    root: Path,
+    images: dict,
+    parents: dict,
+    parent_tags: list[str] | None = None,
+    group_images: dict | None = None,
+) -> None:
+    if parent_tags is None:
+        all_p = set()
+        for v in (parents or {}).values():
+            for s in _normalize_parent_list(v):
+                all_p.add(s)
+        parent_tags = sorted(all_p, key=str.casefold)
+    else:
+        seen = set()
+        deduped = []
+        for t in parent_tags:
+            s = str(t or "").strip()
+            k = s.casefold()
+            if s and k not in seen:
+                seen.add(k)
+                deduped.append(s)
+        deduped.sort(key=str.casefold)
+        parent_tags = deduped
+    payload = {"images": images, "parents": parents, "parent_tags": parent_tags}
+    if group_images is not None:
+        payload["group_images"] = group_images
+    atomic_write_json(_tag_meta_path(root), payload, indent=2)
+
+
+def apply_tags(root: Path, files, add, remove, expand_parents: bool = True):
     with TAG_LOCK:
         photos = dict(load_tags(root))
+        meta = load_tag_meta(root)
+        parents = meta.get("parents") or {}
+        if expand_parents and add and parents:
+            add = _expand_tags_with_parents(add, parents)
         canon = {}
         for tags in photos.values():
             for t in tags:
@@ -303,7 +392,8 @@ def handle_tags_apply(root: Path, safe_resolver, body: dict):
         if rel not in seen:
             seen.add(rel)
             files.append(rel)
-    return {"updated": apply_tags(root, files, add, remove)}
+    expand_parents = bool(body.get("expand_parents", True))
+    return {"updated": apply_tags(root, files, add, remove, expand_parents=expand_parents)}
 
 
 def _collect_all_tag_keys(photos: dict, images: dict, exclude_key: str | None = None) -> set[str]:
@@ -382,12 +472,32 @@ def handle_tags_rename(root: Path, body: dict) -> dict:
             save_tags(root, new_photos)
 
         matched_img_keys = [k for k in images if str(k or "").strip().casefold() == old_key]
-        if matched_img_keys:
+        parents = dict(meta.get("parents") or {})
+        parent_tags = list(meta.get("parent_tags") or [])
+        parents_changed = False
+        new_parents = {}
+        for child, par in parents.items():
+            nc = new_tag if str(child or "").strip().casefold() == old_key else child
+            plist = _normalize_parent_list(par)
+            nlist = [new_tag if x.casefold() == old_key else x for x in plist]
+            nlist = [x for x in nlist if x.casefold() != nc.casefold()]
+            nlist = _normalize_parent_list(nlist)
+            if nc != child or nlist != plist:
+                parents_changed = True
+            if nlist:
+                new_parents[nc] = nlist
+        new_parent_tags = [
+            new_tag if str(t or "").strip().casefold() == old_key else t
+            for t in parent_tags
+        ]
+        if new_parent_tags != parent_tags:
+            parents_changed = True
+        if matched_img_keys or parents_changed:
             for k in matched_img_keys:
                 fname = images.pop(k)
                 if new_tag not in images:
                     images[new_tag] = fname
-            atomic_write_json(_tag_meta_path(root), {"images": images}, indent=2)
+            _save_tag_meta(root, images, new_parents, new_parent_tags)
 
     with TRASH_LOCK:
         tmeta = _load_trash_meta(root)
@@ -443,8 +553,21 @@ def handle_tags_delete(root: Path, body: dict) -> dict:
 
         meta = load_tag_meta(root)
         images = dict(meta.get("images") or {})
+        parents = dict(meta.get("parents") or {})
+        parent_tags = list(meta.get("parent_tags") or [])
         matched_keys = [k for k in images if str(k or "").strip().casefold() == target_key]
-        if matched_keys:
+        new_parents = {}
+        for c, par in parents.items():
+            if str(c or "").strip().casefold() == target_key:
+                continue
+            nlist = [x for x in _normalize_parent_list(par) if x.casefold() != target_key]
+            if nlist:
+                new_parents[c] = nlist
+        new_parent_tags = [
+            t for t in parent_tags
+            if str(t or "").strip().casefold() != target_key
+        ]
+        if matched_keys or len(new_parents) != len(parents) or len(new_parent_tags) != len(parent_tags):
             for k in matched_keys:
                 fname = images.pop(k)
                 if fname and (img_dir / fname).is_file():
@@ -452,7 +575,7 @@ def handle_tags_delete(root: Path, body: dict) -> dict:
                         (img_dir / fname).unlink()
                     except OSError:
                         pass
-            atomic_write_json(_tag_meta_path(root), {"images": images}, indent=2)
+            _save_tag_meta(root, images, new_parents, new_parent_tags)
 
     with TRASH_LOCK:
         tmeta = _load_trash_meta(root)
@@ -931,14 +1054,58 @@ def _tag_meta_path(root: Path) -> Path:
 def load_tag_meta(root: Path) -> dict:
     p = _tag_meta_path(root)
     if not p.is_file():
-        return {"images": {}}
+        return {"images": {}, "parents": {}, "parent_tags": []}
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("images"), dict):
-            return {"images": data["images"]}
+        if isinstance(data, dict):
+            images = data.get("images") if isinstance(data.get("images"), dict) else {}
+            raw_parents = data.get("parents") if isinstance(data.get("parents"), dict) else {}
+            parents = {}
+            for k, v in raw_parents.items():
+                if not isinstance(k, str) or not k.strip():
+                    continue
+                plist = _normalize_parent_list(v)
+                if plist:
+                    parents[k.strip()] = plist
+            if isinstance(data.get("parent_tags"), list):
+                seen = set()
+                parent_tags = []
+                for t in data["parent_tags"]:
+                    s = str(t or "").strip()
+                    k = s.casefold()
+                    if s and k not in seen:
+                        seen.add(k)
+                        parent_tags.append(s)
+            else:
+                seen = set()
+                parent_tags = []
+                for plist in parents.values():
+                    for v in plist:
+                        k = v.casefold()
+                        if k not in seen:
+                            seen.add(k)
+                            parent_tags.append(v)
+            parent_tags.sort(key=str.casefold)
+            raw_gi = data.get("group_images") if isinstance(data.get("group_images"), dict) else {}
+            group_images = {}
+            for g, mapping in raw_gi.items():
+                if isinstance(g, str) and g.strip() and isinstance(mapping, dict):
+                    clean_m = {
+                        str(tk).strip(): str(fn).strip()
+                        for tk, fn in mapping.items()
+                        if isinstance(tk, str) and isinstance(fn, str) and tk.strip() and fn.strip()
+                    }
+                    if clean_m:
+                        group_images[g.strip()] = clean_m
+            return {
+                "images": images,
+                "group_images": group_images,
+                "parents": parents,
+                "parent_tags": parent_tags,
+            }
     except (OSError, ValueError):
         pass
-    return {"images": {}}
+    return {"images": {}, "group_images": {}, "parents": {}, "parent_tags": []}
 
 
 def get_tag_images_payload(root: Path) -> dict:
@@ -948,28 +1115,131 @@ def get_tag_images_payload(root: Path) -> dict:
     for tag, fname in meta["images"].items():
         if isinstance(tag, str) and isinstance(fname, str) and (img_dir / fname).is_file():
             out[tag] = f"/api/tags/media/{fname}"
-    return {"images": out}
+    gi_out = {}
+    for g, mapping in (meta.get("group_images") or {}).items():
+        clean_urls = {}
+        for tk, fn in mapping.items():
+            if (img_dir / fn).is_file():
+                clean_urls[tk] = f"/api/tags/media/{fn}"
+        if clean_urls:
+            gi_out[g] = clean_urls
+    return {
+        "images": out,
+        "group_images": gi_out,
+        "parents": dict(meta.get("parents") or {}),
+        "parent_tags": list(meta.get("parent_tags") or []),
+    }
 
+
+def handle_tag_parent(root: Path, body: dict) -> dict:
+    with TAG_LOCK:
+        meta = load_tag_meta(root)
+        images = dict(meta.get("images") or {})
+        parents = {k: _normalize_parent_list(v) for k, v in (meta.get("parents") or {}).items()}
+        parent_tags = list(meta.get("parent_tags") or [])
+
+        # 模式一：切換某標籤是否為「母標籤」（群組主標籤）
+        if "is_parent" in body:
+            tag = clean_tag(str(body.get("tag") or body.get("child") or ""))
+            if not tag:
+                raise TagError(400, "缺少標籤名稱")
+            if len(tag) > TAG_MAX_LEN:
+                raise TagError(400, f"標籤太長，最多 {TAG_MAX_LEN} 個字")
+            is_parent = bool(body.get("is_parent"))
+            tag_key = tag.casefold()
+            parent_tags = [t for t in parent_tags if t.casefold() != tag_key]
+            if is_parent:
+                parent_tags.append(tag)
+            else:
+                cleaned = {}
+                for c, plist in parents.items():
+                    nlist = [x for x in plist if x.casefold() != tag_key]
+                    if nlist:
+                        cleaned[c] = nlist
+                parents = cleaned
+            _save_tag_meta(root, images, parents, parent_tags, dict(meta.get("group_images") or {}))
+            return {
+                "ok": True,
+                "parents": parents,
+                "parent_tags": sorted(parent_tags, key=str.casefold),
+            }
+
+        # 模式二：設定某子標籤所屬的母標籤（支援單一 parent 或多選 parents 陣列）
+        child = clean_tag(str(body.get("child") or body.get("tag") or ""))
+        if not child:
+            raise TagError(400, "缺少子標籤名稱")
+        if len(child) > TAG_MAX_LEN:
+            raise TagError(400, f"標籤太長，最多 {TAG_MAX_LEN} 個字")
+
+        if "parents" in body:
+            raw_list = body.get("parents")
+            if not isinstance(raw_list, list):
+                raise TagError(400, "母標籤清單格式不正確")
+            requested = [clean_tag(str(x or "")) for x in raw_list if clean_tag(str(x or ""))]
+        else:
+            single = clean_tag(str(body.get("parent") or ""))
+            requested = [single] if single else []
+
+        child_key = child.casefold()
+        for k in list(parents.keys()):
+            if k.casefold() == child_key:
+                parents.pop(k, None)
+
+        if not requested:
+            _save_tag_meta(root, images, parents, parent_tags, dict(meta.get("group_images") or {}))
+            return {"ok": True, "parents": parents, "parent_tags": parent_tags}
+
+        parent_by_cf = {t.casefold(): t for t in parent_tags}
+        canon_list, seen_p = [], set()
+        for p_name in requested:
+            if len(p_name) > TAG_MAX_LEN:
+                raise TagError(400, f"標籤太長，最多 {TAG_MAX_LEN} 個字")
+            pk = p_name.casefold()
+            if pk == child_key:
+                raise TagError(400, "標籤不能設為自己的母標籤")
+            if pk not in parent_by_cf:
+                raise TagError(400, f"「{p_name}」尚未設為母標籤，子標籤只能選擇母標籤。")
+            p_canon = parent_by_cf[pk]
+            ancestors = {a.casefold() for a in _get_ancestors(p_canon, parents)}
+            if child_key in ancestors:
+                raise TagError(400, f"「{p_canon}」目前已在「{child}」底下，不能造成循環關聯")
+            if pk not in seen_p:
+                seen_p.add(pk)
+                canon_list.append(p_canon)
+
+        parents[child] = canon_list
+        _save_tag_meta(root, images, parents, parent_tags, dict(meta.get("group_images") or {}))
+        return {"ok": True, "parents": parents, "parent_tags": parent_tags}
 
 def handle_tag_image(root: Path, body: dict) -> dict:
     tag = clean_tag(str(body.get("tag") or ""))
+    group = clean_tag(str(body.get("group") or ""))
     if not tag:
         raise TagError(400, "缺少標籤名稱")
 
     img_dir = _tag_images_dir(root)
     with TAG_LOCK:
         meta = load_tag_meta(root)
-        images = meta["images"]
+        images = dict(meta.get("images") or {})
+        group_images = {g: dict(m) for g, m in (meta.get("group_images") or {}).items()}
+        parents = dict(meta.get("parents") or {})
+        parent_tags = list(meta.get("parent_tags") or [])
 
         if body.get("remove"):
-            old = images.pop(tag, None)
+            if group:
+                gmap = group_images.get(group)
+                old = gmap.pop(tag, None) if isinstance(gmap, dict) else None
+                if isinstance(gmap, dict) and not gmap:
+                    group_images.pop(group, None)
+            else:
+                old = images.pop(tag, None)
             if old and (img_dir / old).is_file():
                 try:
                     (img_dir / old).unlink()
                 except OSError:
                     pass
-            atomic_write_json(_tag_meta_path(root), {"images": images}, indent=2)
-            return {"ok": True, "removed": True}
+            _save_tag_meta(root, images, parents, parent_tags, group_images)
+            return {"ok": True, "removed": True, "group": group}
 
         data_url = str(body.get("data_url") or "")
         if not data_url.startswith("data:image/") or ";base64," not in data_url:
@@ -989,7 +1259,11 @@ def handle_tag_image(root: Path, body: dict) -> dict:
             raise TagError(413, "標籤圖片太大（上限 15 MB）")
 
         img_dir.mkdir(parents=True, exist_ok=True)
-        old = images.get(tag)
+        if group:
+            gmap = group_images.setdefault(group, {})
+            old = gmap.get(tag)
+        else:
+            old = images.get(tag)
         if old and (img_dir / old).is_file():
             try:
                 (img_dir / old).unlink()
@@ -998,10 +1272,12 @@ def handle_tag_image(root: Path, body: dict) -> dict:
 
         fname = f"tag_{uuid.uuid4().hex[:12]}{ext}"
         (img_dir / fname).write_bytes(raw)
-        images[tag] = fname
-        atomic_write_json(_tag_meta_path(root), {"images": images}, indent=2)
-        return {"ok": True, "url": f"/api/tags/media/{fname}"}
-
+        if group:
+            group_images.setdefault(group, {})[tag] = fname
+        else:
+            images[tag] = fname
+        _save_tag_meta(root, images, parents, parent_tags, group_images)
+        return {"ok": True, "url": f"/api/tags/media/{fname}", "group": group}
 
 def resolve_tag_media(root: Path, filename: str) -> Path | None:
     safe_name = os.path.basename(filename or "")

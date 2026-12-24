@@ -96,6 +96,11 @@
         font-size: 12px;
         cursor: pointer;
       }
+      .tw-dl-time {
+        color: #94a3b8;
+        font-size: 11px;
+        margin-top: 4px;
+      }
       .tw-dl-body {
         padding: 10px 12px;
         overflow-y: auto;
@@ -125,6 +130,10 @@
       .tw-dl-item.is-done .tw-dl-badge {
         background: rgba(34,197,94,0.18);
         color: #86efac;
+      }
+      .tw-dl-item.is-queued .tw-dl-badge {
+        background: rgba(245,158,11,0.2);
+        color: #fcd34d;
       }
       .tw-dl-item.is-error .tw-dl-badge {
         background: rgba(239,68,68,0.2);
@@ -235,15 +244,19 @@
 
   function sortJobsOldToNew(jobs) {
     const list = Array.isArray(jobs) ? jobs : [];
-    const indexed = list.map((job, idx) => ({
-      job,
-      idx,
-      isRunning: (job && job.status) === "running" ? 1 : 0,
-      key: getJobOrderKey(job, list.length - 1 - idx),
-    }));
+    const indexed = list.map((job, idx) => {
+      const st = job && job.status;
+      const rank = st === "running" ? 2 : st === "queued" ? 1 : 0;
+      return {
+        job,
+        idx,
+        rank,
+        key: getJobOrderKey(job, list.length - 1 - idx),
+      };
+    });
 
     indexed.sort((a, b) => {
-      if (a.isRunning !== b.isRunning) return a.isRunning - b.isRunning;
+      if (a.rank !== b.rank) return a.rank - b.rank;
       if (a.key !== b.key) return a.key - b.key;
       return b.idx - a.idx;
     });
@@ -265,11 +278,19 @@
     const fabText = document.getElementById("twDlFabText");
     if (!title || !body || !fab || !fabText) return;
 
+    const runningJobs = active.filter((j) => (j && j.status) === "running");
+    const queuedJobs = active.filter((j) => (j && j.status) === "queued");
     fab.classList.toggle("is-running", active.length > 0);
-    if (active.length > 0) {
-      const names = active.map((j) => `@${j.handle}`).join("、");
-      title.textContent = `下載中（${active.length}）`;
-      fabText.textContent = `下載中：${names}`;
+    if (runningJobs.length > 0 || queuedJobs.length > 0) {
+      if (queuedJobs.length > 0) {
+        title.textContent = `下載中（${runningJobs.length}，排隊 ${queuedJobs.length}）`;
+        const curName = runningJobs.length ? `@${runningJobs[0].handle}` : `@${queuedJobs[0].handle}`;
+        fabText.textContent = `下載中：${curName}（排隊 ${queuedJobs.length}）`;
+      } else {
+        const names = runningJobs.map((j) => `@${j.handle}`).join("、");
+        title.textContent = `下載中（${runningJobs.length}）`;
+        fabText.textContent = `下載中：${names}`;
+      }
     } else {
       title.textContent = "下載任務";
       fabText.textContent = jobs.length ? "下載紀錄" : "下載視窗";
@@ -289,7 +310,7 @@
       seenKeys.add(k);
       deduped.push(j);
     });
-    const ordered = sortJobsOldToNew(deduped).slice(-6);
+    const ordered = sortJobsOldToNew(deduped);
 
     ordered.forEach((j) => {
       const status = j.status || "idle";
@@ -302,7 +323,7 @@
       who.textContent = `${j.name || j.handle} (@${j.handle})`;
       const badge = document.createElement("span");
       badge.className = "tw-dl-badge";
-      badge.textContent = status === "running" ? "下載中" : status === "done" ? "已完成" : "失敗";
+      badge.textContent = status === "running" ? "下載中" : status === "queued" ? "排隊中" : status === "done" ? "已完成" : "失敗";
       top.append(who, badge);
 
       const msg = document.createElement("div");
@@ -310,6 +331,13 @@
       msg.textContent = j.message || "";
 
       item.append(top, msg);
+      const ts = j.updated_at || j.started_at || "";
+      if (ts) {
+        const timeEl = document.createElement("div");
+        timeEl.className = "tw-dl-time";
+        timeEl.textContent = ts;
+        item.append(timeEl);
+      }
       body.append(item);
     });
 
@@ -323,12 +351,13 @@
     localStorage.setItem(STORAGE_ACTIVE_KEY, JSON.stringify(handles));
     const active = (latestPayload.active || []).slice();
     if (!active.some((j) => String(j.handle || "").toLowerCase() === h)) {
+      const hasRunning = active.some((j) => j && j.status === "running");
       active.push({
         id: h,
         handle: h,
         name: h,
-        status: "running",
-        message: `正在啟動 @${h} 下載…`,
+        status: hasRunning ? "queued" : "running",
+        message: hasRunning ? `排隊中（等待 @${h}）…` : `正在啟動 @${h} 下載…`,
       });
     }
     renderJobs({ ...latestPayload, active });

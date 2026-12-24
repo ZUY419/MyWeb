@@ -71,10 +71,12 @@
       const delBtn = card.querySelector(".tw-del");
       const progEl = card.querySelector(".tw-progress");
 
+      const isQueued = isRunning && job && job.status === "queued";
       if (dlBtn) {
         dlBtn.disabled = isRunning;
-        dlBtn.classList.toggle("is-running", isRunning);
-        dlBtn.textContent = isRunning ? "下載中" : "下載媒體";
+        dlBtn.classList.toggle("is-running", isRunning && !isQueued);
+        dlBtn.classList.toggle("is-queued", isQueued);
+        dlBtn.textContent = isQueued ? "排隊中" : isRunning ? "下載中" : "下載媒體";
       }
       if (editBtn) editBtn.disabled = isRunning;
       if (delBtn) delBtn.disabled = isRunning;
@@ -412,9 +414,10 @@
 
       const dlBtn = document.createElement("button");
       dlBtn.type = "button";
-      dlBtn.className = "btn tw-dl" + (isRunning ? " is-running" : "");
+      const isQueued = isRunning && job && job.status === "queued";
+      dlBtn.className = "btn tw-dl" + (isQueued ? " is-queued" : isRunning ? " is-running" : "");
       dlBtn.disabled = isRunning;
-      dlBtn.textContent = isRunning ? "下載中" : "下載媒體";
+      dlBtn.textContent = isQueued ? "排隊中" : isRunning ? "下載中" : "下載媒體";
       dlBtn.addEventListener("click", async () => {
         if (activeHandles.has(handleKey)) return;
         activeHandles.add(handleKey);
@@ -439,6 +442,9 @@
         }
         if (data && data.job && data.job.sleep_label) {
           lastSleepLabel = data.job.sleep_label;
+        }
+        if (data && data.queued) {
+          setNote(`已將 @${handle} 加入下載排隊。`);
         }
         if (window.TwitterDownloadWidget) {
           window.TwitterDownloadWidget.refresh();

@@ -16,8 +16,12 @@ HERE = Path(__file__).resolve().parent.parent
 WEB_DIR = HERE / "Web"
 HTML_FILE = WEB_DIR / "index.html"
 
+DATA_DIR_NAME = "Data"
+DATA_DIR = HERE / DATA_DIR_NAME
+
 PICTURE_DIR_NAME = "Picture"
-TWITTER_DATA_ROOT = HERE
+PICTURE_DIR = DATA_DIR / PICTURE_DIR_NAME
+TWITTER_DATA_ROOT = DATA_DIR
 TWITTER_TARGET_DIR_NAME = "Picture"
 
 STATIC_TYPES = {
@@ -31,7 +35,7 @@ STATIC_TYPES = {
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 SKIP_DIRS = {"__pycache__", "node_modules", "twitter_media"}
 VIDEO_EXTS = {".mp4", ".webm", ".mov", ".m4v", ".mkv", ".avi", ".ogv"}
-THUMB_CACHE_DIR = HERE / ".thumb_cache"   # 縮圖的磁碟快取，可隨時整個刪掉
+THUMB_CACHE_DIR = DATA_DIR / ".thumb_cache"   # 縮圖的磁碟快取，可隨時整個刪掉
 THUMB_CACHE_MAX_BYTES = 400 * 1024 * 1024
 _NATURAL_SPLIT = re.compile(r"(\d+)")
 MIME_FIX = {
@@ -202,6 +206,7 @@ def prune_thumb_cache(max_bytes=THUMB_CACHE_MAX_BYTES):
 def atomic_write_json(path: Path, payload, indent=2):
     tmp = path.parent / (path.name + ".tmp")
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=indent)
         os.replace(tmp, path)

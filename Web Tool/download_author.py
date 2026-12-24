@@ -6,11 +6,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-BOOKMARKS_FILE = ROOT / "twitter_bookmarks.json"
+PROJECT_ROOT = ROOT.parent
+DATA_DIR = PROJECT_ROOT / "Data"
+BOOKMARKS_FILE = DATA_DIR / "twitter_bookmarks.json"
 CONFIG_FILE = ROOT / "config.json"
 COOKIES_FILE = ROOT / "x.com_cookies.txt"
 GALLERY_DL = ROOT / "TwitterDownloader" / "gallery-dl.exe"
-PICTURE_ROOT = ROOT / "Picture"
+PICTURE_ROOT = DATA_DIR / "Picture"
 
 
 def now_str() -> str:
@@ -54,8 +56,9 @@ def update_bookmark_time(handle: str, ts: str):
 
 
 def build_runner_prefix() -> list[str]:
-    if GALLERY_DL.is_file():
-        return [str(GALLERY_DL)]
+    for exe in (GALLERY_DL, PROJECT_ROOT / "TwitterDownloader" / "gallery-dl.exe"):
+        if exe.is_file():
+            return [str(exe)]
     return [sys.executable, "-m", "gallery_dl"]
 
 

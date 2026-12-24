@@ -52,9 +52,10 @@ TWITTER_UA = (
 
 DOWNLOAD_JOBS: dict[str, dict] = {}
 DOWNLOAD_JOBS_LOCK = threading.Lock()
+DOWNLOAD_QUEUE: list[tuple[Path, str, str, str, str]] = []
+DOWNLOAD_WORKER_RUNNING = False
 
 HISTORY_FILE_NAME = "download_history.json"
-HISTORY_MAX_ITEMS = 200
 _HISTORY_LOCK = threading.Lock()
 
 
@@ -81,10 +82,9 @@ def _load_download_history(data_root: Path) -> list[dict]:
 
 
 def _save_download_history(data_root: Path, jobs: list[dict]) -> None:
-    trimmed = jobs[:HISTORY_MAX_ITEMS]
     atomic_write_json(
         _history_path(data_root),
-        {"version": 1, "jobs": trimmed},
+        {"version": 1, "jobs": jobs},
         indent=2,
     )
 
@@ -117,18 +117,6 @@ def get_twitter_download_status_with_history(data_root: Path, active_jobs: list[
         "jobs": active_jobs + past,
     }
 
-
-def clear_twitter_download_history(data_root: Path, active_jobs: list[dict], force: bool = False) -> dict:
-    """清除歷史日誌（force=True 時連 active_jobs 狀態一起重設）。"""
-    with _HISTORY_LOCK:
-        if force:
-            active_jobs.clear()
-        _save_download_history(data_root, [])
-    return {
-        "ok": True,
-        "active": list(active_jobs),
-        "jobs": list(active_jobs),
-    }
 
 
 def _safe_handle_folder_name(handle: str) -> str:
@@ -431,8 +419,11 @@ def _update_tweet_map(picture_dir: Path, handle: str, changed_files: list[Path])
 def get_twitter_download_status(data_root: Path | None = None) -> dict:
     with DOWNLOAD_JOBS_LOCK:
         jobs = [dict(v) for v in DOWNLOAD_JOBS.values()]
-    active = [j for j in jobs if j.get("status") == "running"]
-    active.sort(key=lambda x: x.get("started_at", ""), reverse=True)
+    running = [j for j in jobs if j.get("status") == "running"]
+    queued = [j for j in jobs if j.get("status") == "queued"]
+    running.sort(key=lambda x: x.get("run_id", ""))
+    queued.sort(key=lambda x: x.get("run_id", ""))
+    active = running + queued
     if data_root is not None:
         return get_twitter_download_status_with_history(data_root, active)
     jobs.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
@@ -456,7 +447,95 @@ def _set_download_job(key: str, data_root: Path | None = None, **patch):
     return snapshot
 
 
+def _refresh_queued_messages_locked() -> list[tuple[Path, dict]]:
+    updates: list[tuple[Path, dict]] = []
+    for idx, (q_root, _q_target, _q_id, q_handle, q_run_id) in enumerate(DOWNLOAD_QUEUE):
+        qk = q_handle.lower()
+        cur = DOWNLOAD_JOBS.get(qk)
+        if cur and cur.get("run_id") == q_run_id and cur.get("status") == "queued":
+            ahead = idx + 1
+            cur["queue_pos"] = ahead
+            cur["message"] = f"排隊中（前面還有 {ahead} 個任務）…"
+            cur["updated_at"] = _now_str()
+            updates.append((q_root, dict(cur)))
+    return updates
+
+
+def _download_queue_worker() -> None:
+    global DOWNLOAD_WORKER_RUNNING
+    while True:
+        with DOWNLOAD_JOBS_LOCK:
+            if not DOWNLOAD_QUEUE:
+                DOWNLOAD_WORKER_RUNNING = False
+                return
+            q_root, q_default_target, q_target_id, q_handle, q_run_id = DOWNLOAD_QUEUE.pop(0)
+            q_key = q_handle.lower()
+            cur = DOWNLOAD_JOBS.get(q_key)
+            sleep_label = (cur or {}).get("sleep_label") or "0.2～0.6 秒"
+            now = _now_str()
+            if cur and cur.get("run_id") == q_run_id:
+                cur["status"] = "running"
+                cur["queue_pos"] = 0
+                cur["started_at"] = now
+                cur["updated_at"] = now
+                cur["message"] = f"正在下載 @{q_handle} 的照片與影片（間隔 {sleep_label}）…"
+                start_snapshot = dict(cur)
+            else:
+                start_snapshot = None
+            queued_updates = _refresh_queued_messages_locked()
+
+        if start_snapshot is not None:
+            record_download_job(q_root, start_snapshot)
+        for upd_root, upd_job in queued_updates:
+            record_download_job(upd_root, upd_job)
+
+        try:
+            res = handle_download_media(q_root, q_default_target, {"id": q_target_id, "handle": q_handle})
+            photo_count = int(res.get("photo_count") or 0)
+            video_count = int(res.get("video_count") or 0)
+            media_summary = (
+                f"{photo_count} 張照片、{video_count} 部影片"
+                if video_count > 0
+                else f"{photo_count} 張照片"
+            )
+            stopped_info = "，已追平上次紀錄" if res.get("stopped_at_last_saved") else ""
+            saved_info = f"，最後儲存：{res.get('last_saved')}" if res.get("last_saved") else ""
+            _set_download_job(
+                q_key,
+                data_root=q_root,
+                run_id=q_run_id,
+                status="done",
+                queue_pos=0,
+                photo_count=photo_count,
+                video_count=video_count,
+                stopped_at_last_saved=bool(res.get("stopped_at_last_saved")),
+                last_saved=res.get("last_saved") or "",
+                picture_dir=res.get("picture_dir") or "",
+                message=f"已完成 @{q_handle} 下載（{media_summary}）{stopped_info}{saved_info}。",
+                error="",
+            )
+        except TagError as e:
+            _set_download_job(q_key, data_root=q_root, run_id=q_run_id, status="error", queue_pos=0, message=str(e), error=str(e))
+        except Exception as e:  # noqa: BLE001
+            msg = f"下載 @{q_handle} 失敗：{e}"
+            _set_download_job(q_key, data_root=q_root, run_id=q_run_id, status="error", queue_pos=0, message=msg, error=msg)
+        finally:
+            snapshot = None
+            with DOWNLOAD_JOBS_LOCK:
+                cur = DOWNLOAD_JOBS.get(q_key)
+                if cur and cur.get("run_id") == q_run_id and cur.get("status") == "running":
+                    cur["status"] = "error"
+                    cur["queue_pos"] = 0
+                    cur["error"] = cur.get("error") or "下載程序已中斷"
+                    cur["message"] = cur.get("message") or "下載程序已中斷"
+                    cur["updated_at"] = _now_str()
+                    snapshot = dict(cur)
+            if snapshot is not None:
+                record_download_job(q_root, snapshot)
+
+
 def start_download_media_job(data_root: Path, default_target_dir: str, body: dict) -> dict:
+    global DOWNLOAD_WORKER_RUNNING
     target_id = str(body.get("id") or "").strip().lower()
     raw_handle = str(body.get("handle") or "").strip()
     with TWITTER_LOCK:
@@ -473,21 +552,35 @@ def start_download_media_job(data_root: Path, default_target_dir: str, body: dic
     config_path, _ = _resolve_downloader_files(data_root)
     sleep_label = _read_twitter_sleep_label(config_path)
     run_id = f"{key}-{int(time.time() * 1000)}"
-
+    start_worker = False
     with DOWNLOAD_JOBS_LOCK:
-        existing = DOWNLOAD_JOBS.get(key)
-        if existing and existing.get("status") == "running":
-            return {"ok": True, "already_running": True, "job": dict(existing)}
+        cur = DOWNLOAD_JOBS.get(key)
+        if cur and cur.get("status") in ("running", "queued"):
+            return {
+                "ok": True,
+                "already_running": True,
+                "queued": cur.get("status") == "queued",
+                "job": dict(cur),
+            }
+        is_busy = DOWNLOAD_WORKER_RUNNING or any(j.get("status") == "running" for j in DOWNLOAD_JOBS.values())
+        ahead = (len(DOWNLOAD_QUEUE) + 1) if is_busy else 0
+        status = "queued" if is_busy else "running"
+        msg = (
+            f"排隊中（前面還有 {ahead} 個任務）…"
+            if is_busy
+            else f"正在下載 @{handle} 的照片與影片（間隔 {sleep_label}）…"
+        )
         job = {
-            "id": key,
+            "id": target_id or key,
             "run_id": run_id,
             "handle": handle,
             "name": (acc["name"] if acc else handle),
-            "status": "running",
+            "status": status,
+            "queue_pos": ahead,
             "sleep_label": sleep_label,
             "started_at": _now_str(),
             "updated_at": _now_str(),
-            "message": f"正在下載 @{handle} 的照片與影片（間隔 {sleep_label}）…",
+            "message": msg,
             "photo_count": 0,
             "video_count": 0,
             "stopped_at_last_saved": False,
@@ -496,55 +589,15 @@ def start_download_media_job(data_root: Path, default_target_dir: str, body: dic
             "error": "",
         }
         DOWNLOAD_JOBS[key] = job
+        DOWNLOAD_QUEUE.append((data_root, default_target_dir, target_id, handle, run_id))
+        if not DOWNLOAD_WORKER_RUNNING:
+            DOWNLOAD_WORKER_RUNNING = True
+            start_worker = True
 
     record_download_job(data_root, job)
-
-    def _worker():
-        try:
-            res = handle_download_media(data_root, default_target_dir, {"id": target_id, "handle": handle})
-            photo_count = int(res.get("photo_count") or 0)
-            video_count = int(res.get("video_count") or 0)
-            media_summary = (
-                f"{photo_count} 張照片、{video_count} 部影片"
-                if video_count > 0
-                else f"{photo_count} 張照片"
-            )
-            stopped_info = "，已追平上次紀錄" if res.get("stopped_at_last_saved") else ""
-            saved_info = f"，最後儲存：{res.get('last_saved')}" if res.get("last_saved") else ""
-            _set_download_job(
-                key,
-                data_root=data_root,
-                run_id=run_id,
-                status="done",
-                photo_count=photo_count,
-                video_count=video_count,
-                stopped_at_last_saved=bool(res.get("stopped_at_last_saved")),
-                last_saved=res.get("last_saved") or "",
-                picture_dir=res.get("picture_dir") or "",
-                message=f"已完成 @{handle} 下載（{media_summary}）{stopped_info}{saved_info}。",
-                error="",
-            )
-        except TagError as e:
-            _set_download_job(key, data_root=data_root, run_id=run_id, status="error", message=str(e), error=str(e))
-        except Exception as e:  # noqa: BLE001
-            msg = f"下載 @{handle} 失敗：{e}"
-            _set_download_job(key, data_root=data_root, run_id=run_id, status="error", message=msg, error=msg)
-        finally:
-            snapshot = None
-            with DOWNLOAD_JOBS_LOCK:
-                cur = DOWNLOAD_JOBS.get(key)
-                if cur and cur.get("status") == "running":
-                    cur["status"] = "error"
-                    cur["error"] = cur.get("error") or "下載程序已中斷"
-                    cur["message"] = cur.get("message") or "下載程序已中斷"
-                    cur["updated_at"] = _now_str()
-                    snapshot = dict(cur)
-            if snapshot is not None:
-                record_download_job(data_root, snapshot)
-
-    threading.Thread(target=_worker, daemon=True, name=f"tw-dl-{key}").start()
-    return {"ok": True, "already_running": False, "job": dict(job)}
-
+    if start_worker:
+        threading.Thread(target=_download_queue_worker, daemon=True, name="tw-dl-queue").start()
+    return {"ok": True, "already_running": False, "queued": (status == "queued"), "job": dict(job)}
 
 def get_twitter_payload(data_root: Path, default_target_dir: str):
     with TWITTER_LOCK:

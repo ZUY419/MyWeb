@@ -20,10 +20,12 @@ from urllib.parse import parse_qs, unquote, urlparse
 from API import photos as photos_api
 from API import twitter as twitter_api
 from API.common import (
+    DATA_DIR,
     HERE,
     HTML_FILE,
     Image,
     MIME_FIX,
+    PICTURE_DIR,
     PICTURE_DIR_NAME,
     STATIC_TYPES,
     TWITTER_DATA_ROOT,
@@ -224,6 +226,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(photos_api.handle_tags_delete(self.root, body))
             elif path == "/api/tags/image":
                 self._json(photos_api.handle_tag_image(self.root, body))
+            elif path == "/api/tags/parent":
+                self._json(photos_api.handle_tag_parent(self.root, body))
             elif path == "/api/images/rename-seq":
                 self._json(photos_api.handle_rename_seq(self.root, self._safe, body))
             elif path == "/api/images/delete":
@@ -352,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(payload)
 
         elif path == "/api/twitter/download-status":
-            self._json(twitter_api.get_twitter_download_status())
+            self._json(twitter_api.get_twitter_download_status(data_root))
 
         elif path.startswith("/api/twitter/media/"):
             fname = os.path.basename(path)
@@ -446,14 +450,14 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser(description="圖片合併工具（本機版）")
-    ap.add_argument("--dir", default="", help="已停用，固定掃描 Picture 資料夾")
+    ap.add_argument("--dir", default="", help="已停用，固定掃描 Data/Picture 資料夾")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
 
-    picture_dir = (HERE / PICTURE_DIR_NAME).resolve()
-    if not picture_dir.is_dir():
-        sys.exit(f"找不到 {PICTURE_DIR_NAME} 資料夾：{picture_dir}")
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    picture_dir = PICTURE_DIR.resolve()
+    picture_dir.mkdir(parents=True, exist_ok=True)
     if not HTML_FILE.exists():
         sys.exit(f"找不到 {HTML_FILE.relative_to(HERE).as_posix()}，請確認 Web 資料夾和這個程式在同一層。")
 

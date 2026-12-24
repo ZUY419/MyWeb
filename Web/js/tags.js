@@ -11,8 +11,13 @@
 
   let tagCounts = [];
   let tagImages = {};
+  let tagGroupImages = {};
+  let tagParents = {};
+  let tagParentTags = [];
+
   let activeTag = "";
   let editingTag = "";
+  let editingGroup = "";
   let busy = false;
 
   // 彈窗內編輯狀態
@@ -44,6 +49,9 @@
     Object.keys(tagImages || {}).forEach((t) => {
       if (!map.has(t)) map.set(t, 0);
     });
+    (tagParentTags || []).forEach((t) => {
+      if (t && !map.has(t)) map.set(t, 0);
+    });
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || textCollator.compare(a[0], b[0]));
   }
 
@@ -61,6 +69,89 @@
     return keys;
   }
 
+  function getGroupOverrideUrl(tag, group) {
+    if (!group || !tagGroupImages || !tagGroupImages[group]) return "";
+    return tagGroupImages[group][tag] || "";
+  }
+
+  function getTagImageUrl(tag, group) {
+    return getGroupOverrideUrl(tag, group) || tagImages[tag] || "";
+  }
+
+  function normalizeParentList(val) {
+    if (Array.isArray(val)) return val.map((x) => String(x || "").trim()).filter(Boolean);
+    if (typeof val === "string" && val.trim()) return [val.trim()];
+    return [];
+  }
+
+  function getTagParents(tag) {
+    return normalizeParentList(tagParents && tagParents[tag]);
+  }
+
+  function isParentTagName(tag) {
+    const key = String(tag || "").trim().toLowerCase();
+    return tagParentTags.some((t) => String(t || "").trim().toLowerCase() === key);
+  }
+
+  function renderModalParentChecks(targetTag) {
+    const box = $("teParentChecks");
+    if (!box) return;
+    box.replaceChildren();
+    const targetKey = String(targetTag || "").trim().toLowerCase();
+    const candidates = tagParentTags.filter((c) => String(c || "").trim().toLowerCase() !== targetKey);
+    if (!candidates.length) {
+      const hint = document.createElement("span");
+      hint.className = "hint";
+      hint.textContent = "（尚未設定其他母標籤）";
+      box.append(hint);
+      return;
+    }
+    const curSet = new Set(getTagParents(targetTag).map((x) => x.toLowerCase()));
+    candidates.forEach((cand) => {
+      const checked = curSet.has(cand.toLowerCase());
+      const lbl = document.createElement("label");
+      lbl.className = "te-parent-opt" + (checked ? " is-checked" : "");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = cand;
+      cb.checked = checked;
+      cb.disabled = !targetTag || busy;
+      cb.addEventListener("change", async () => {
+        if (!editingTag) return;
+        const nextList = Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+        box.querySelectorAll('input[type="checkbox"]').forEach((el) => { el.disabled = true; });
+        const { ok, data } = await post("/api/tags/parent", { child: editingTag, parents: nextList });
+        if (!ok) {
+          setNote((data && data.error) || "更新所屬母標籤失敗。", true);
+          syncModalParentControls();
+          return;
+        }
+        tagParents = (data && data.parents) || {};
+        tagParentTags = Array.isArray(data && data.parent_tags) ? data.parent_tags : tagParentTags;
+        syncModalParentControls();
+        render();
+        setNote(
+          nextList.length
+            ? `已更新「${editingTag}」的母標籤：${nextList.join("、")}。`
+            : `已將「${editingTag}」移出所有母標籤群組。`
+        );
+      });
+      const txt = document.createElement("span");
+      txt.textContent = cand;
+      lbl.append(cb, txt);
+      box.append(lbl);
+    });
+  }
+
+  function syncModalParentControls() {
+    const chk = $("teIsParentChk");
+    const tag = editingTag;
+    if (chk) {
+      chk.checked = tag ? isParentTagName(tag) : false;
+      chk.disabled = !tag || busy;
+    }
+    renderModalParentChecks(tag);
+  }
   function syncModalTagButtons() {
     const modalBtn = $("teRenameBtn");
     if (modalBtn) modalBtn.disabled = busy || !editingTag;
@@ -363,18 +454,22 @@
     });
   }
 
-  async function openTagEditor(tag) {
+  async function openTagEditor(tag, group = "") {
     editingTag = tag;
+    editingGroup = String(group || "").trim();
     activeTag = tag;
     renderActiveState();
-    $("tagEditTitle").textContent = `編輯「${tag}」的圖片`;
+    $("tagEditTitle").textContent = editingGroup
+      ? `編輯「${tag}」在「${editingGroup}」群組的圖片`
+      : `編輯「${tag}」的圖片`;
     const nameInp = $("teTagNameInput");
     if (nameInp) nameInp.value = tag;
     $("tagEditModal").hidden = false;
     $("tagEditModal").setAttribute("aria-hidden", "false");
     syncModalTagButtons();
+    syncModalParentControls();
 
-    const existingUrl = tagImages[tag];
+    const existingUrl = getTagImageUrl(tag, editingGroup);
     if (existingUrl) {
       try {
         const res = await fetch(existingUrl);
@@ -399,6 +494,7 @@
 
   function closeTagEditor() {
     editingTag = "";
+    editingGroup = "";
     frameRect = null;
     frameDrag = null;
     const frame = $("tePreviewFrame");
@@ -411,43 +507,58 @@
     syncModalTagButtons();
   }
 
-  async function uploadTagImage(tag, fileOrBlob) {
+  async function uploadTagImage(tag, fileOrBlob, group = "") {
     if (!tag || !fileOrBlob || busy) return;
+    const g = String(group || "").trim();
     busy = true;
     syncModalTagButtons();
-    setNote(`正在更新「${tag}」的圖片…`);
+    setNote(g ? `正在更新「${tag}」在「${g}」群組的圖片…` : `正在更新「${tag}」的圖片…`);
     try {
       const dataUrl = await fileToDataUrl(fileOrBlob);
-      const { ok, data } = await post("/api/tags/image", { tag, data_url: dataUrl });
+      const { ok, data } = await post("/api/tags/image", { tag, data_url: dataUrl, group: g });
       if (!ok) {
         setNote((data && data.error) || "儲存失敗。", true);
         return;
       }
       if (data && data.url) {
-        tagImages[tag] = data.url + "?v=" + Date.now();
+        const freshUrl = data.url + "?v=" + Date.now();
+        if (g) {
+          if (!tagGroupImages[g]) tagGroupImages[g] = {};
+          tagGroupImages[g][tag] = freshUrl;
+        } else {
+          tagImages[tag] = freshUrl;
+        }
       }
       render();
-      setNote(`已更新「${tag}」的標籤圖片。`);
+      setNote(g ? `已更新「${tag}」在「${g}」群組的專屬圖片。` : `已更新「${tag}」的預設標籤圖片。`);
     } finally {
       busy = false;
       syncModalTagButtons();
     }
   }
 
-  async function removeTagImage(tag) {
+  async function removeTagImage(tag, group = "") {
     if (!tag || busy) return;
+    const g = String(group || "").trim();
     busy = true;
     syncModalTagButtons();
-    setNote(`正在移除「${tag}」的圖片…`);
+    setNote(g ? `正在還原「${tag}」在「${g}」群組的圖片…` : `正在移除「${tag}」的圖片…`);
     try {
-      const { ok, data } = await post("/api/tags/image", { tag, remove: true });
+      const { ok, data } = await post("/api/tags/image", { tag, remove: true, group: g });
       if (!ok) {
         setNote((data && data.error) || "移除失敗。", true);
         return;
       }
-      delete tagImages[tag];
+      if (g) {
+        if (tagGroupImages[g]) {
+          delete tagGroupImages[g][tag];
+          if (!Object.keys(tagGroupImages[g]).length) delete tagGroupImages[g];
+        }
+      } else {
+        delete tagImages[tag];
+      }
       render();
-      setNote(`已移除「${tag}」的圖片。`);
+      setNote(g ? `已將「${tag}」在「${g}」群組還原為預設圖片。` : `已移除「${tag}」的圖片。`);
     } finally {
       busy = false;
       syncModalTagButtons();
@@ -553,6 +664,101 @@
     });
   }
 
+  function buildTagCard(tag, count, group = "") {
+    const card = document.createElement("article");
+    const g = String(group || "").trim();
+    const isSel = activeTag === tag;
+    const isPar = isParentTagName(tag);
+    card.className = "tag-card" + (isSel ? " is-active is-selected" : "") + (isPar ? " is-parent-card" : "");
+    card.dataset.tag = tag;
+
+    const media = document.createElement("div");
+    media.className = "tag-card-media";
+    media.title = g
+      ? `點此編輯「${tag}」在「${g}」群組的專屬圖片（預設沿用共通圖片）`
+      : "點此開啟編輯器（支援 Ctrl+V 貼上、設定母標籤與複選群組）";
+    const overrideUrl = getGroupOverrideUrl(tag, g);
+    const imgUrl = getTagImageUrl(tag, g);
+    if (imgUrl) {
+      const img = document.createElement("img");
+      img.src = imgUrl;
+      img.alt = `${tag} 的標籤圖片`;
+      img.loading = "lazy";
+      media.append(img);
+    } else {
+      const ph = document.createElement("span");
+      ph.className = "tag-card-ph";
+      ph.textContent = "點此編輯／貼上圖片";
+      media.append(ph);
+    }
+    media.addEventListener("click", () => openTagEditor(tag, g));
+
+    const info = document.createElement("div");
+    info.className = "tag-card-info";
+    const nameEl = document.createElement("span");
+    nameEl.className = "tag-card-name";
+    nameEl.textContent = tag;
+    if (isPar) {
+      const pill = document.createElement("span");
+      pill.className = "tag-parent-pill";
+      pill.textContent = "母標籤";
+      nameEl.append(pill);
+    }
+    const countEl = document.createElement("span");
+    countEl.className = "tag-card-count";
+    countEl.textContent = `${count} 張`;
+    info.append(nameEl, countEl);
+
+    const parentRow = document.createElement("div");
+    parentRow.className = "tag-card-parents";
+    const myParents = getTagParents(tag);
+    if (myParents.length) {
+      const lbl = document.createElement("span");
+      lbl.textContent = "母標籤：";
+      parentRow.append(lbl);
+      myParents.forEach((pn) => {
+        const chip = document.createElement("span");
+        chip.className = "tag-card-parent-chip";
+        chip.textContent = pn;
+        parentRow.append(chip);
+      });
+    } else if (!isPar && tagParentTags.length) {
+      parentRow.textContent = "未指定群組（點編輯可複選）";
+    }
+
+    const ops = document.createElement("div");
+    ops.className = "tag-card-ops";
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn";
+    editBtn.textContent = imgUrl ? "編輯 / 貼上" : "設定 / 貼上";
+    editBtn.addEventListener("click", () => openTagEditor(tag, g));
+    ops.append(editBtn);
+
+    if (g && overrideUrl) {
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "btn danger";
+      resetBtn.textContent = "還原預設";
+      resetBtn.addEventListener("click", () => removeTagImage(tag, g));
+      ops.append(resetBtn);
+    } else if (!g && imgUrl) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn danger";
+      delBtn.textContent = "移除";
+      delBtn.addEventListener("click", () => removeTagImage(tag, ""));
+      ops.append(delBtn);
+    }
+
+    card.addEventListener("click", () => {
+      activeTag = tag;
+      renderActiveState();
+    });
+
+    card.append(media, info, ...(parentRow.childNodes.length ? [parentRow] : []), ops);
+    return card;
+  }
   function render() {
     const grid = $("tagGrid");
     const empty = $("tagEmpty");
@@ -569,6 +775,7 @@
     grid.replaceChildren();
 
     if (!list.length) {
+      grid.classList.remove("is-grouped");
       if (empty) {
         empty.textContent = tagCounts.length ? "找不到符合的標籤。" : "目前還沒有任何標籤，可以先在「相簿整理」幫照片加上標籤。";
         empty.hidden = false;
@@ -577,66 +784,97 @@
     }
     if (empty) empty.hidden = true;
 
+    const countMap = new Map(tagCounts);
+    const parentKeys = new Set(tagParentTags.map((t) => String(t || "").trim().toLowerCase()));
+    const listSet = new Set(list.map(([t]) => t));
+
+    // 建立每個母標籤底下的子標籤清單
+    const childrenByParent = new Map();
+    tagParentTags.forEach((par) => childrenByParent.set(par, []));
+    const placed = new Set();
+
+    const parentByLower = new Map(tagParentTags.map((t) => [t.toLowerCase(), t]));
     list.forEach(([tag, count]) => {
-      const card = document.createElement("article");
-      const isSel = activeTag === tag;
-      card.className = "tag-card" + (isSel ? " is-active is-selected" : "");
-      card.dataset.tag = tag;
+      const assignedList = getTagParents(tag);
+      assignedList.forEach((assigned) => {
+        const canonParent = parentByLower.get(assigned.toLowerCase());
+        if (canonParent && canonParent.toLowerCase() !== tag.toLowerCase()) {
+          childrenByParent.get(canonParent).push([tag, count]);
+          placed.add(tag);
+        }
+      });
+    });
 
-      const media = document.createElement("div");
-      media.className = "tag-card-media";
-      media.title = "點此開啟編輯器（支援 Ctrl+V 貼上與移動／縮放儲存框）";
-      const imgUrl = tagImages[tag];
-      if (imgUrl) {
-        const img = document.createElement("img");
-        img.src = imgUrl;
-        img.alt = `${tag} 的標籤圖片`;
-        img.loading = "lazy";
-        media.append(img);
-      } else {
-        const ph = document.createElement("span");
-        ph.className = "tag-card-ph";
-        ph.textContent = "點此編輯／貼上圖片";
-        media.append(ph);
-      }
-      media.addEventListener("click", () => openTagEditor(tag));
+    // 有母標籤時，改成以母標籤為首的群組版面
+    if (tagParentTags.length > 0) {
+      grid.classList.add("is-grouped");
 
-      const info = document.createElement("div");
-      info.className = "tag-card-info";
-      const nameEl = document.createElement("span");
-      nameEl.className = "tag-card-name";
-      nameEl.textContent = tag;
-      const countEl = document.createElement("span");
-      countEl.className = "tag-card-count";
-      countEl.textContent = `${count} 張`;
-      info.append(nameEl, countEl);
+      tagParentTags.forEach((par) => {
+        const children = childrenByParent.get(par) || [];
+        const parMatches = listSet.has(par);
+        if (!parMatches && !children.length) return;
 
-      const ops = document.createElement("div");
-      ops.className = "tag-card-ops";
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn";
-      editBtn.textContent = imgUrl ? "編輯 / 貼上" : "設定 / 貼上";
-      editBtn.addEventListener("click", () => openTagEditor(tag));
-      ops.append(editBtn);
+        const sec = document.createElement("section");
+        sec.className = "tag-group";
 
-      if (imgUrl) {
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "btn danger";
-        delBtn.textContent = "移除";
-        delBtn.addEventListener("click", () => removeTagImage(tag));
-        ops.append(delBtn);
-      }
+        const head = document.createElement("div");
+        head.className = "tag-group-head";
+        const badge = document.createElement("span");
+        badge.className = "tag-group-badge";
+        badge.textContent = "母標籤群組";
+        const title = document.createElement("span");
+        title.className = "tag-group-title";
+        title.textContent = par;
+        const meta = document.createElement("span");
+        meta.className = "tag-group-meta";
+        meta.textContent = `${children.length} 個子標籤`;
+        head.append(badge, title, meta);
 
-      card.addEventListener("click", () => {
-        activeTag = tag;
-        renderActiveState();
+        const ggrid = document.createElement("div");
+        ggrid.className = "tag-group-grid";
+        if (parMatches || !q) {
+          ggrid.append(buildTagCard(par, countMap.get(par) || 0));
+          placed.add(par);
+        }
+        children.forEach(([ct, cc]) => {
+          ggrid.append(buildTagCard(ct, cc, par));
+          placed.add(ct);
+        });
+
+        sec.append(head, ggrid);
+        grid.append(sec);
       });
 
-      card.append(media, info, ops);
-      grid.append(card);
-    });
+      const ungrouped = list.filter(([t]) => !placed.has(t) && !parentKeys.has(t.toLowerCase()));
+      if (ungrouped.length) {
+        const sec = document.createElement("section");
+        sec.className = "tag-group is-ungrouped";
+
+        const head = document.createElement("div");
+        head.className = "tag-group-head";
+        const badge = document.createElement("span");
+        badge.className = "tag-group-badge";
+        badge.textContent = "未分組";
+        const title = document.createElement("span");
+        title.className = "tag-group-title";
+        title.textContent = "其他標籤";
+        const meta = document.createElement("span");
+        meta.className = "tag-group-meta";
+        meta.textContent = `${ungrouped.length} 個標籤`;
+        head.append(badge, title, meta);
+
+        const ggrid = document.createElement("div");
+        ggrid.className = "tag-group-grid";
+        ungrouped.forEach(([t, c]) => ggrid.append(buildTagCard(t, c)));
+
+        sec.append(head, ggrid);
+        grid.append(sec);
+      }
+      return;
+    }
+
+    grid.classList.remove("is-grouped");
+    list.forEach(([tag, count]) => grid.append(buildTagCard(tag, count)));
   }
 
   function rotateTe(dir) {
@@ -733,7 +971,7 @@
     if (!editingTag) return;
     const blob = await buildCroppedPngBlob();
     if (!blob) return;
-    await uploadTagImage(editingTag, blob);
+    await uploadTagImage(editingTag, blob, editingGroup);
     closeTagEditor();
   });
 
@@ -750,6 +988,26 @@
 
   if ($("teRenameBtn")) $("teRenameBtn").addEventListener("click", renameModalTag);
   if ($("teDeleteTagBtn")) $("teDeleteTagBtn").addEventListener("click", deleteModalTag);
+  if ($("teIsParentChk")) {
+    $("teIsParentChk").addEventListener("change", async () => {
+      if (!editingTag) return;
+      const chk = $("teIsParentChk");
+      const wantParent = !!chk.checked;
+      chk.disabled = true;
+      const { ok, data } = await post("/api/tags/parent", { tag: editingTag, is_parent: wantParent });
+      chk.disabled = false;
+      if (!ok) {
+        chk.checked = !wantParent;
+        setNote((data && data.error) || "更新母標籤設定失敗。", true);
+        return;
+      }
+      tagParents = (data && data.parents) || {};
+      tagParentTags = Array.isArray(data && data.parent_tags) ? data.parent_tags : [];
+      syncModalParentControls();
+      render();
+      setNote(wantParent ? `已將「${editingTag}」設為母標籤（群組主標籤）。` : `已取消「${editingTag}」的母標籤資格。`);
+    });
+  }
   if ($("teTagNameInput")) {
     $("teTagNameInput").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") {
@@ -768,6 +1026,9 @@
         getJSON("/api/tags/meta").catch(() => ({ images: {} })),
       ]);
       tagImages = (metaData && metaData.images) || {};
+      tagGroupImages = (metaData && metaData.group_images) || {};
+      tagParents = (metaData && metaData.parents) || {};
+      tagParentTags = Array.isArray(metaData && metaData.parent_tags) ? metaData.parent_tags : [];
       tagCounts = buildTagCounts((tagsData && tagsData.tags) || {});
       setNote("");
       render();

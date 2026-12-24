@@ -423,3 +423,31 @@ body.detail-open main {
 .tagpanel-head, .grid-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .tagpanel-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
 .tagpanel-title strong { white-space: nowrap; flex-shrink: 0; }
+
+/* 子母標籤區隔樣式 */
+.tag-parent-sep {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(251, 191, 36, 0.35);
+  color: #fbbf24;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.chip.is-parent-tag {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.1);
+  color: #fde68a;
+}
+.chip.is-parent-tag.on {
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.24);
+  color: #fef3c7;
+}
+.tile .tg.is-parent-tag {
+  background: rgba(120, 53, 15, 0.85);
+  color: #fde68a;
+}

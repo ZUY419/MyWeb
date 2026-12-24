@@ -11,6 +11,138 @@
 
   let tagMap = {};
   let tagImages = {};
+  let tagGroupImages = {};
+  let tagParents = {};
+  let tagParentTags = [];
+
+  function getParentTagSet() {
+    const s = new Set();
+    (tagParentTags || []).forEach((par) => {
+      const k = String(par || "").trim().toLowerCase();
+      if (k) s.add(k);
+    });
+    Object.values(tagParents || {}).forEach((val) => {
+      const arr = Array.isArray(val) ? val : [val];
+      arr.forEach((par) => {
+        const k = String(par || "").trim().toLowerCase();
+        if (k) s.add(k);
+      });
+    });
+    return s;
+  }
+
+  function isParentTag(tag) {
+    return getParentTagSet().has(String(tag || "").trim().toLowerCase());
+  }
+
+  function getDirectParents(tag) {
+    const raw = tagParents && tagParents[tag];
+    if (Array.isArray(raw)) return raw.map((x) => String(x || "").trim()).filter(Boolean);
+    if (typeof raw === "string" && raw.trim()) return [raw.trim()];
+    const tk = String(tag || "").trim().toLowerCase();
+    for (const [k, v] of Object.entries(tagParents || {})) {
+      if (String(k || "").trim().toLowerCase() === tk) {
+        if (Array.isArray(v)) return v.map((x) => String(x || "").trim()).filter(Boolean);
+        if (typeof v === "string" && v.trim()) return [v.trim()];
+      }
+    }
+    return [];
+  }
+
+  function getAncestors(tag) {
+    const out = [];
+    const seen = new Set([String(tag || "").trim().toLowerCase()]);
+    const queue = [String(tag || "").trim()];
+    while (queue.length) {
+      const cur = queue.shift();
+      getDirectParents(cur).forEach((par) => {
+        const pk = par.toLowerCase();
+        if (seen.has(pk)) return;
+        seen.add(pk);
+        out.push(par);
+        queue.push(par);
+      });
+    }
+    return out;
+  }
+
+  function promptSelectParents(childTag, directParents) {
+    return new Promise((resolve) => {
+      const backdrop = document.createElement("div");
+      backdrop.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.62);display:flex;align-items:center;justify-content:center;padding:16px;";
+      const card = document.createElement("div");
+      card.style.cssText = "width:100%;max-width:360px;background:#161b22;border:1px solid rgba(251,191,36,0.4);border-radius:12px;padding:16px;color:#f3f4f6;box-shadow:0 16px 40px rgba(0,0,0,0.5);";
+      const h = document.createElement("h3");
+      h.style.cssText = "margin:0 0 8px;font-size:16px;";
+      h.textContent = `選擇「${childTag}」的母標籤`;
+      const desc = document.createElement("p");
+      desc.style.cssText = "margin:0 0 12px;font-size:13px;color:#cbd5e1;line-height:1.45;";
+      desc.textContent = `「${childTag}」同時屬於多個母標籤，請勾選要一併加到這張照片的母標籤：`;
+
+      const listBox = document.createElement("div");
+      listBox.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;";
+      directParents.forEach((par) => {
+        const lbl = document.createElement("label");
+        lbl.style.cssText = "display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.14);color:#fef3c7;font-size:13px;cursor:pointer;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = par;
+        cb.checked = true;
+        cb.style.accentColor = "#fbbf24";
+        const span = document.createElement("span");
+        span.textContent = par;
+        lbl.append(cb, span);
+        listBox.append(lbl);
+      });
+
+      const ops = document.createElement("div");
+      ops.style.cssText = "display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;";
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "取消";
+      const onlyBtn = document.createElement("button");
+      onlyBtn.type = "button";
+      onlyBtn.className = "btn";
+      onlyBtn.textContent = `只加「${childTag}」`;
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "btn primary";
+      okBtn.textContent = "套用";
+
+      const done = (val) => { backdrop.remove(); resolve(val); };
+      cancelBtn.addEventListener("click", () => done(null));
+      onlyBtn.addEventListener("click", () => done([]));
+      okBtn.addEventListener("click", () => {
+        const picked = Array.from(listBox.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value);
+        done(picked);
+      });
+      backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) done(null); });
+
+      ops.append(cancelBtn, onlyBtn, okBtn);
+      card.append(h, desc, listBox, ops);
+      backdrop.append(card);
+      document.body.append(backdrop);
+    });
+  }
+
+  function splitParentTags(list) {
+    const childTags = [];
+    const parentTags = [];
+    list.forEach((item) => {
+      const t = Array.isArray(item) ? item[0] : item;
+      if (isParentTag(t)) parentTags.push(item);
+      else childTags.push(item);
+    });
+    return { childTags, parentTags };
+  }
+
+  function makeParentSep() {
+    const sep = document.createElement("div");
+    sep.className = "tag-parent-sep";
+    sep.textContent = "母標籤";
+    return sep;
+  }
   let twitterMap = new Map();
   let trashCount = 0;
   let trashViewActive = false;
@@ -78,19 +210,102 @@
     hoverPreviewEl.style.top = Math.round(top) + "px";
   }
 
+  function getGroupTagImageUrl(tag, group) {
+    if (group && tagGroupImages) {
+      const gMap = tagGroupImages[group];
+      if (gMap && gMap[tag]) return gMap[tag];
+      const gk = String(group).trim().toLowerCase();
+      for (const [k, m] of Object.entries(tagGroupImages)) {
+        if (String(k).trim().toLowerCase() === gk && m && m[tag]) return m[tag];
+      }
+    }
+    return tagImages[tag] || "";
+  }
+
+  function getTagPreviewEntries(tag, anchor) {
+    const entries = [];
+    const directParents = getDirectParents(tag);
+    const inAppliedTags = !!(anchor && anchor.closest && anchor.closest("#dtags"));
+
+    if (inAppliedTags && inDetail && dlist[dindex] && directParents.length) {
+      // 目前標籤區：依這張照片實際選到的母標籤顯示對應圖片
+      const photoTagsLower = new Set(tagsOf(dlist[dindex].path).map((x) => String(x || "").trim().toLowerCase()));
+      const matched = directParents.filter((par) => photoTagsLower.has(String(par).trim().toLowerCase()));
+      if (matched.length) {
+        matched.forEach((par) => {
+          const u = getGroupTagImageUrl(tag, par);
+          if (u) {
+            entries.push({
+              url: u,
+              label: matched.length > 1 ? `${par} · ${tag}` : `${tag}（${par}）`,
+            });
+          }
+        });
+      }
+    } else if (!inAppliedTags && directParents.length) {
+      // 選擇標籤區：不看這張照片選到哪個母標籤，顯示該標籤所有的圖片
+      const seenUrls = new Set();
+      directParents.forEach((par) => {
+        const u = getGroupTagImageUrl(tag, par);
+        if (u && !seenUrls.has(u)) {
+          seenUrls.add(u);
+          entries.push({
+            url: u,
+            label: directParents.length > 1 ? `${par} · ${tag}` : `${tag}（${par}）`,
+          });
+        }
+      });
+      if (tagImages[tag] && !seenUrls.has(tagImages[tag])) {
+        entries.push({ url: tagImages[tag], label: tag });
+      }
+    }
+
+    if (!entries.length && tagImages[tag]) {
+      entries.push({ url: tagImages[tag], label: tag });
+    }
+    return entries;
+  }
+
   function showTagHoverPreview(tag, anchor) {
-    const url = tagImages[tag];
-    if (!url || !anchor) {
+    const entries = getTagPreviewEntries(tag, anchor);
+    if (!entries.length || !anchor) {
       hideTagHoverPreview();
       return;
     }
     const box = ensureHoverPreview();
     hoverAnchorEl = anchor;
-    hoverPreviewLabel.textContent = tag;
-    if (hoverPreviewImg.getAttribute("src") !== url) {
-      hoverPreviewImg.src = url;
+    box.replaceChildren();
+    if (entries.length === 1) {
+      box.style.display = "";
+      box.style.flexDirection = "";
+      box.style.gap = "";
+      box.style.maxWidth = "";
+      const img = document.createElement("img");
+      img.src = entries[0].url;
+      img.alt = `${entries[0].label} 的標籤圖片`;
+      const label = document.createElement("div");
+      label.className = "tag-hover-preview-label";
+      label.textContent = entries[0].label;
+      box.append(img, label);
+    } else {
+      box.style.display = "flex";
+      box.style.flexDirection = "row";
+      box.style.gap = "10px";
+      box.style.maxWidth = "min(92vw, 720px)";
+      entries.forEach((item) => {
+        const card = document.createElement("div");
+        card.style.cssText = "display:flex;flex-direction:column;min-width:0;flex:1 1 220px;";
+        const img = document.createElement("img");
+        img.src = item.url;
+        img.alt = `${item.label} 的標籤圖片`;
+        img.style.cssText = "width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px;display:block;";
+        const label = document.createElement("div");
+        label.className = "tag-hover-preview-label";
+        label.textContent = item.label;
+        card.append(img, label);
+        box.append(card);
+      });
     }
-    hoverPreviewImg.alt = `${tag} 的標籤圖片`;
     box.hidden = false;
     requestAnimationFrame(() => positionHoverPreview(anchor));
   }
@@ -591,17 +806,18 @@
 
   function fillTagRow(row, path) {
     row.replaceChildren();
-    const tags = tagsOf(path);
-    tags.slice(0, 3).forEach((t) => {
+    const { childTags, parentTags } = splitParentTags(tagsOf(path));
+    const ordered = [...childTags, ...parentTags];
+    ordered.slice(0, 3).forEach((t) => {
       const s = document.createElement("span");
-      s.className = "tg";
+      s.className = "tg" + (isParentTag(t) ? " is-parent-tag" : "");
       s.textContent = t;
       row.append(s);
     });
-    if (tags.length > 3) {
+    if (ordered.length > 3) {
       const m = document.createElement("span");
       m.className = "tg more";
-      m.textContent = "+" + (tags.length - 3);
+      m.textContent = "+" + (ordered.length - 3);
       row.append(m);
     }
   }
@@ -975,7 +1191,12 @@
     const mine = tagsOf(e.path);
     const tbox = $("dtags");
     tbox.replaceChildren();
-    mine.forEach((t) => tbox.append(makeChip(t + " ×", null, null, () => detailToggle(t), "從這個檔案拿掉標籤「" + t + "」", "", t)));
+    const mineSplit = splitParentTags(mine);
+    mineSplit.childTags.forEach((t) => tbox.append(makeChip(t + " ×", null, null, () => detailToggle(t), "從這個檔案拿掉標籤「" + t + "」", "", t)));
+    if (mineSplit.parentTags.length) {
+      tbox.append(makeParentSep());
+      mineSplit.parentTags.forEach((t) => tbox.append(makeChip(t + " ×", null, null, () => detailToggle(t), "從這個檔案拿掉母標籤「" + t + "」", "is-parent-tag", t)));
+    }
     $("dnotag").hidden = mine.length > 0;
 
     // 常用標籤：包含目前資料夾既有標籤，並確保 18+ 永遠可點選切換
@@ -992,10 +1213,21 @@
 
     const ubox = $("dused");
     ubox.replaceChildren();
-    used.forEach(([t, c]) => {
+    const usedSplit = splitParentTags(used);
+    usedSplit.childTags.forEach(([t, c]) => {
       const on = mine.includes(t);
-      ubox.append(makeChip(t, c, on, () => detailToggle(t), "「" + t + "」" + (on ? "已加上，點一下拿掉" : "點一下加上"), t === nsfwKey ? "nsfw-chip" : "", t));
+      const anc = getAncestors(t);
+      const tip = "「" + t + "」" + (on ? "已加上，點一下拿掉" : (anc.length ? "點一下加上（會一併加上：" + anc.join("、") + "）" : "點一下加上"));
+      ubox.append(makeChip(t, c, on, () => detailToggle(t), tip, t === nsfwKey ? "nsfw-chip" : "", t));
     });
+    if (usedSplit.parentTags.length) {
+      ubox.append(makeParentSep());
+      usedSplit.parentTags.forEach(([t, c]) => {
+        const on = mine.includes(t);
+        const cls = (t === nsfwKey ? "nsfw-chip " : "") + "is-parent-tag";
+        ubox.append(makeChip(t, c, on, () => detailToggle(t), "母標籤「" + t + "」" + (on ? "已加上，點一下拿掉" : "點一下加上"), cls, t));
+      });
+    }
     $("dnoused").hidden = used.length > 0;
     updateDatalist();
   }
@@ -1004,8 +1236,27 @@
     const e = dlist[dindex];
     if (!e || isTrashView()) return;
     const has = tagsOf(e.path).includes(t);
-    if (await applyTags([e.path], has ? [] : [t], has ? [t] : [])) {
-      setNote(has ? "已從這個檔案拿掉「" + t + "」。" : "已把「" + t + "」加到這個檔案。");
+    if (has) {
+      if (await applyTags([e.path], [], [t], false)) {
+        setNote("已從這個檔案拿掉「" + t + "」。");
+      }
+      return;
+    }
+    const directParents = getDirectParents(t);
+    let chosenParents = [];
+    let expandParents = true;
+    if (directParents.length > 1) {
+      const picked = await promptSelectParents(t, directParents);
+      if (picked === null) return;
+      chosenParents = picked;
+      expandParents = false;
+    } else if (directParents.length === 1) {
+      chosenParents = getAncestors(t);
+    }
+    const addList = [t, ...chosenParents];
+    if (await applyTags([e.path], addList, [], expandParents)) {
+      if (addList.length > 1) setNote("已把「" + t + "」及母標籤（" + addList.slice(1).join("、") + "）加到這個檔案。");
+      else setNote("已把「" + t + "」加到這個檔案。");
     }
   }
 
@@ -1124,11 +1375,11 @@
     }
   }
 
-  async function applyTags(paths, add, remove) {
+  async function applyTags(paths, add, remove, expandParents = true) {
     if (busy || !paths.length) return false;
     busy = true;
     syncUI();
-    const { ok, data } = await post("/api/tags/apply", { paths, add, remove });
+    const { ok, data } = await post("/api/tags/apply", { paths, add, remove, expand_parents: expandParents });
     busy = false;
     if (!ok) {
       setNote((data && data.error) || "儲存標籤失敗。", true);
@@ -1174,8 +1425,14 @@
     try {
       const data = await getJSON("/api/tags/meta");
       tagImages = (data && data.images) || {};
+      tagGroupImages = (data && data.group_images) || {};
+      tagParents = (data && data.parents) || {};
+      tagParentTags = Array.isArray(data && data.parent_tags) ? data.parent_tags : [];
     } catch (_) {
       tagImages = {};
+      tagGroupImages = {};
+      tagParents = {};
+      tagParentTags = [];
     }
   }
 
