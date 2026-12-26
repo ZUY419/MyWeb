@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>相簿 — MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="../index/index.html" class="brand">
+        <span class="brand-mark">M</span>
+        <span>MyWeb</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../index/index.html">← 回首頁</a>
+        <button id="themeToggle" class="btn" type="button">☀️ 淺色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding: 40px 20px;">
+    <h1 style="margin: 0 0 10px; font-size: 1.6rem;">相簿（骨架頁面）</h1>
+    <p style="color: var(--text-muted); margin: 0 0 24px;">
+      這個頁面已預留給後續讀取 <code class="inline-path">Data/Picture Data/</code> 與 <code class="inline-path">Data/Tags/tags.json</code> 的相簿介面。
+    </p>
+    <div style="padding: 32px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; color: var(--text-dim);">
+      目前尚未串接本機後端，下一步可建立 API 讀取 <code class="inline-path">Data/Picture Data/</code> 並顯示縮圖網格。
+    </div>
+  </main>
+
+  <script src="../common.js"></script>
+</body>
+</html>

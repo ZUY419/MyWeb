@@ -10,32 +10,29 @@ __pycache__/
 venv/
 env/
 
-# 本機媒體檔案與下載資料（避免誤傳至 GitHub）
-Data/twitter_media/
-Data/twitter_archives/
-Data/download_history.json
-Data/twitter_date_progress.json
-Data/ai_lab_state.json
-Data/tags.json
-Data/ai_discarded.json
-*.sqlite3
-*.sqlite3-wal
-*.sqlite3-shm
-*.db
-
-# 保留自訂 WD14 中文別名對照表（若不想公開可註解掉下一行）
-!Data/wd14_aliases.json
-
 # 敏感資訊與 Cookie
-cookies.txt
+Data/Code Data/*
+!Data/Code Data/.gitkeep
 *cookie*.txt
 .env
 .env.*
 
-# 壓縮備份、暫存與系統檔
-*.zip
+# 本機下載媒體與暫存圖
+Data/Picture Data/*
+!Data/Picture Data/.gitkeep
+Data/Tags/tag imgs/*
+!Data/Tags/tag imgs/.gitkeep
+
+# 資料庫與紀錄檔
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
 *.log
 *.tmp
+
+# 壓縮備份與系統檔
+*.zip
 Thumbs.db
 .DS_Store
 desktop.ini
