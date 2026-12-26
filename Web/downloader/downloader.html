@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>媒體下載 — MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="./downloader.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="../index/index.html" class="brand">
+        <span class="brand-mark">M</span>
+        <span>MyWeb</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../index/index.html">← 回首頁</a>
+        <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container dl-main">
+    <div class="dl-head">
+      <h1>媒體下載</h1>
+      <p>從社群平台抓取高畫質圖片與影片至本機 <code class="inline-path">Data/Picture Data/</code>，自動去重不重複抓取。</p>
+    </div>
+
+    <div class="dl-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="twitter">𝕏 Twitter (X)</button>
+      <button type="button" class="tab-btn" data-tab="ig">📷 Instagram <span class="badge badge-muted">待開發</span></button>
+      <button type="button" class="tab-btn" data-tab="douyin">🎵 抖音 <span class="badge badge-muted">待開發</span></button>
+    </div>
+
+    <div id="serverWarning" class="notice-bar hidden">
+      目前未連線至本機後端。請在專案根目錄執行 <code class="inline-path">python Code/server.py</code>，再透過 <code class="inline-path">http://127.0.0.1:8765</code> 開啟此頁面。
+    </div>
+
+    <div id="panel-twitter">
+      <section class="dl-layout">
+        <div class="dl-card">
+          <h2>環境狀態</h2>
+          <div class="env-grid">
+            <div class="env-item">
+              <span class="env-label">gallery-dl</span>
+              <span id="envGalleryDl" class="badge badge-muted">檢查中...</span>
+            </div>
+            <div class="env-item">
+              <span class="env-label">x.com_cookies.txt</span>
+              <span id="envCookie" class="badge badge-muted">檢查中...</span>
+            </div>
+          </div>
+          <div class="env-path-note">
+            輸出位置：<code id="envOutputDir" class="inline-path">Data/Picture Data/Twitter/</code>
+          </div>
+
+          <form id="twitterForm" class="dl-form">
+            <label class="field">
+              <span>帳號名稱或貼文網址</span>
+              <input
+                id="targetInput"
+                type="text"
+                placeholder="例如 @Genshin_7 或 https://x.com/.../status/..."
+                autocomplete="off"
+                required
+              />
+            </label>
+
+            <div class="mode-row">
+              <label class="radio-pill">
+                <input type="radio" name="dlMode" value="normal" checked />
+                <span>一般媒體下載</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="dlMode" value="range" />
+                <span>日期區間補抓</span>
+              </label>
+            </div>
+
+            <div id="dateRangeFields" class="date-grid hidden">
+              <label class="field">
+                <span>起始日期（選填）</span>
+                <input id="dateFrom" type="date" />
+              </label>
+              <label class="field">
+                <span>結束日期（選填）</span>
+                <input id="dateTo" type="date" />
+              </label>
+            </div>
+
+            <label class="check-row">
+              <input id="sleepEnabled" type="checkbox" checked />
+              <span>啟用防限流請求延遲（建議保持開啟）</span>
+            </label>
+
+            <div class="form-actions">
+              <button id="startBtn" type="submit" class="btn btn-primary">開始下載</button>
+              <button id="cancelBtn" type="button" class="btn" disabled>取消任務</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="dl-card log-card">
+          <div class="log-head">
+            <h2>執行狀態與日誌</h2>
+            <span id="jobBadge" class="badge badge-muted">待命中</span>
+          </div>
+          <div id="jobMeta" class="job-meta">尚無執行中的任務。</div>
+          <pre id="logConsole" class="log-console">等待開始下載...</pre>
+          <div class="dl-files-box">
+            <div class="dl-files-head">
+              <span>本次已下載檔案（點擊可開啟預覽）</span>
+              <span id="dlFilesCount" class="badge badge-green">0 筆</span>
+            </div>
+            <div id="dlFilesList" class="dl-files-list">
+              <div class="dl-files-empty">尚未偵測到新下載的圖片或影片</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dl-card accounts-card">
+        <div class="accounts-head">
+          <div>
+            <h2>Twitter 帳號清單</h2>
+            <p class="accounts-sub">
+              儲存於本機 <code class="inline-path">Data/Code Data/twitter_accounts.json</code>（不上傳至 GitHub）。可從你在 X 建立的追蹤清單（List）一鍵匯入。
+            </p>
+          </div>
+          <div class="accounts-head-actions">
+            <span id="accountCountBadge" class="badge badge-blue">0 個帳號</span>
+            <button id="clearAccountsBtn" type="button" class="btn btn-sm">清空清單</button>
+          </div>
+        </div>
+
+        <div class="import-grid">
+          <form id="importListForm" class="import-box">
+            <label class="field">
+              <span>從 Twitter 追蹤清單（List）匯入</span>
+              <div class="inline-form">
+                <input
+                  id="listUrlInput"
+                  type="text"
+                  placeholder="貼上 List 網址（https://x.com/i/lists/...）或 List ID"
+                  autocomplete="off"
+                />
+                <button id="importListBtn" type="submit" class="btn btn-primary">匯入清單</button>
+              </div>
+            </label>
+          </form>
+
+          <form id="manualAddForm" class="import-box">
+            <label class="field">
+              <span>手動新增帳號（可空白／逗號分隔多個）</span>
+              <div class="inline-form">
+                <input
+                  id="manualHandlesInput"
+                  type="text"
+                  placeholder="例如 @Genshin_7 @honkaisr_jp"
+                  autocomplete="off"
+                />
+                <button id="manualAddBtn" type="submit" class="btn">加入清單</button>
+              </div>
+            </label>
+          </form>
+        </div>
+
+        <div class="accounts-toolbar">
+          <input id="accountSearch" type="search" placeholder="篩選清單帳號..." autocomplete="off" />
+        </div>
+
+        <div id="accountsGrid" class="accounts-grid">
+          <div class="accounts-empty">目前尚未加入任何帳號。請貼上 Twitter 追蹤清單網址匯入，或手動新增。</div>
+        </div>
+      </section>
+    </div>
+
+    <section id="panel-ig" class="dl-placeholder hidden">
+      <h2>Instagram 下載（待開發）</h2>
+      <p>預計支援帳號主頁、輪播圖與 Reels 影片歸檔，並共用去重紀錄與 Cookie 過期提示。</p>
+    </section>
+
+    <section id="panel-douyin" class="dl-placeholder hidden">
+      <h2>抖音（大陸）下載（待開發）</h2>
+      <p>預計支援分享連結與主頁解析，下載無浮水印原始影片與圖集。</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb 媒體下載</span>
+      <span><code class="inline-path">Code/Web/downloader/</code> · <code class="inline-path">Code/Tool/Twitter/</code></span>
+    </div>
+  </footer>
+
+  <script src="../common.js"></script>
+  <script src="./downloader.js"></script>
+</body>
+</html>

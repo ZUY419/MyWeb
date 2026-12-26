@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>相簿 — MyWeb</title>
   <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="./photo album.css" />
 </head>
 <body>
   <header class="topbar">
@@ -14,22 +15,100 @@
         <span>MyWeb</span>
       </a>
       <div class="topbar-actions">
+        <a class="btn" href="../downloader/downloader.html">媒體下載</a>
         <a class="btn" href="../index/index.html">← 回首頁</a>
         <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
       </div>
     </div>
   </header>
 
-  <main class="container" style="padding: 40px 20px;">
-    <h1 style="margin: 0 0 10px; font-size: 1.6rem;">相簿（骨架頁面）</h1>
-    <p style="color: var(--text-muted); margin: 0 0 24px;">
-      這個頁面已預留給後續讀取 <code class="inline-path">Data/Picture Data/</code> 與 <code class="inline-path">Data/Tags/tags.json</code> 的相簿介面，且與首頁共用同一份主題設定。
-    </p>
-    <div style="padding: 32px; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; color: var(--text-dim);">
-      目前尚未串接本機後端，下一步可建立 API 讀取 <code class="inline-path">Data/Picture Data/</code> 並顯示縮圖網格。
+  <main class="container album-main">
+    <div class="album-head">
+      <div>
+        <h1>本地相簿</h1>
+        <p>瀏覽 <code id="albumDirText" class="inline-path">Data/Picture Data/</code> 內的圖片與影片，支援標籤篩選、編輯與軟刪除。</p>
+      </div>
+      <div class="album-head-actions">
+        <span id="albumCountBadge" class="badge badge-blue">0 筆媒體</span>
+        <button id="refreshBtn" type="button" class="btn">重新掃描</button>
+      </div>
     </div>
+
+    <div id="serverWarning" class="notice-bar hidden">
+      目前未連線至本機後端。請先雙擊 <code class="inline-path">Code/start_myweb.bat</code> 啟動伺服器，再透過 <code class="inline-path">http://127.0.0.1:8765</code> 開啟此頁面。
+    </div>
+
+    <section class="album-toolbar">
+      <div class="toolbar-left">
+        <input id="searchInput" type="search" placeholder="搜尋檔名、資料夾或標籤..." autocomplete="off" />
+        <select id="folderSelect" aria-label="篩選資料夾">
+          <option value="all">全部資料夾</option>
+        </select>
+        <select id="sortSelect" aria-label="排序方式">
+          <option value="newest">最新優先</option>
+          <option value="oldest">最舊優先</option>
+          <option value="name">檔名 A–Z</option>
+          <option value="size">檔案大小（大→小）</option>
+        </select>
+      </div>
+
+      <div class="type-pills" id="typePills">
+        <button type="button" class="pill active" data-type="all">全部</button>
+        <button type="button" class="pill" data-type="image">圖片</button>
+        <button type="button" class="pill" data-type="video">影片</button>
+      </div>
+    </section>
+
+    <section id="tagFilterBar" class="tag-filter-bar hidden" aria-label="標籤篩選"></section>
+
+    <section id="albumGrid" class="album-grid">
+      <div class="album-empty">載入相簿中...</div>
+    </section>
   </main>
 
+  <!-- 燈箱預覽與標籤編輯 -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="媒體預覽">
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
+    <div class="lightbox-shell">
+      <div class="lightbox-stage">
+        <button type="button" class="lb-nav lb-prev" id="lbPrev" aria-label="上一張">‹</button>
+        <div id="lbMediaWrap" class="lb-media-wrap"></div>
+        <button type="button" class="lb-nav lb-next" id="lbNext" aria-label="下一張">›</button>
+      </div>
+
+      <aside class="lightbox-side">
+        <div class="lb-side-head">
+          <strong id="lbTitle" class="lb-title">-</strong>
+          <button type="button" class="lb-close" id="lbClose" aria-label="關閉">✕</button>
+        </div>
+
+        <div id="lbMeta" class="lb-meta"></div>
+
+        <div class="lb-section">
+          <label class="lb-section-title" for="lbTagInput">標籤編輯</label>
+          <div id="lbTagsList" class="lb-tags-list"></div>
+          <form id="lbTagForm" class="lb-tag-form">
+            <input id="lbTagInput" type="text" placeholder="輸入標籤後按 Enter..." autocomplete="off" />
+            <button type="submit" class="btn btn-primary">新增</button>
+          </form>
+        </div>
+
+        <div class="lb-actions">
+          <a id="lbDownload" class="btn" href="#" download>下載原檔</a>
+          <button id="lbDelete" type="button" class="btn btn-danger">移至垃圾桶</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb 本地相簿</span>
+      <span><code class="inline-path">Code/Web/photo album/</code> · 快捷鍵：<code class="inline-path">←</code> <code class="inline-path">→</code> 切換 / <code class="inline-path">Esc</code> 關閉</span>
+    </div>
+  </footer>
+
   <script src="../common.js"></script>
+  <script src="./photo album.js"></script>
 </body>
 </html>
