@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-theme="dark">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -15,8 +15,7 @@
         <span>MyWeb</span>
       </a>
       <div class="topbar-actions">
-        <span class="badge badge-green">本機入口</span>
-        <button id="themeToggle" class="btn" type="button">☀️ 淺色</button>
+        <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
       </div>
     </div>
   </header>
@@ -40,12 +39,20 @@
         <button class="pill active" type="button" data-filter="all">全部模組</button>
         <button class="pill" type="button" data-filter="download">媒體下載</button>
         <button class="pill" type="button" data-filter="manage">本地管理</button>
-        <button class="pill" type="button" data-filter="paused">暫緩</button>
+        <button class="pill" type="button" data-filter="in-progress">正在開發</button>
+        <button class="pill" type="button" data-filter="todo">待開發</button>
       </div>
       <div class="search-box">
         <input id="moduleSearch" type="search" placeholder="搜尋功能模組..." autocomplete="off" />
       </div>
     </section>
+
+    <!--
+      卡片狀態設定方式（修改 data-status 屬性即可）：
+      - data-status="done"        → 開發完畢（自動不顯示狀態標籤）
+      - data-status="in-progress" → 正在開發（顯示「正在開發」）
+      - data-status="todo"        → 待開發（顯示「待開發」）
+    -->
 
     <section class="section-block" data-section="manage">
       <div class="section-head">
@@ -53,48 +60,48 @@
         <span class="section-meta">資料目錄：<code class="inline-path">Data/Picture Data/</code></span>
       </div>
       <div class="card-grid">
-        <a class="module-card" href="../photo%20album/photo%20album.html" data-category="manage" data-keywords="相簿 瀏覽 照片 圖片 影片 photo album">
+        <a class="module-card" href="../photo%20album/photo%20album.html" data-category="manage" data-status="in-progress" data-keywords="相簿 瀏覽 照片 圖片 影片 photo album">
           <div class="card-top">
             <span class="card-icon">🖼️</span>
-            <span class="badge badge-green">可進入</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>打開相簿</h3>
           <p>瀏覽與篩選已儲存於本地端的圖片與影片媒體。</p>
           <span class="card-link">進入相簿 →</span>
         </a>
 
-        <button class="module-card" type="button" data-category="manage" data-keywords="標籤 編輯 tags json 角色 分類" data-toast="「標籤編輯」規劃串接 Data/Tags/tags.json 與 tag imgs/。">
+        <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="標籤 編輯 tags json 角色 分類" data-toast="「標籤編輯」待開發，預計串接 Data/Tags/tags.json 與 tag imgs/。">
           <div class="card-top">
             <span class="card-icon">🏷️</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>標籤編輯</h3>
           <p>新增、批次修改分類標籤，管理角色與來源對照。</p>
           <span class="card-path">Data/Tags/tags.json</span>
         </button>
 
-        <button class="module-card" type="button" data-category="manage" data-keywords="合併 照片 資料夾 整合 merge" data-toast="「合併照片」尚未建立頁面，預計整合多個資料夾與檔名衝突處理。">
+        <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="合併 照片 資料夾 整合 merge" data-toast="「合併照片」待開發，預計整合多個資料夾與檔名衝突處理。">
           <div class="card-top">
             <span class="card-icon">📂</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>合併照片</h3>
           <p>整合多張選定照片或資料夾至目標相簿目錄。</p>
         </button>
 
-        <button class="module-card" type="button" data-category="manage" data-keywords="重複 檢查 相似 hash phash dedup" data-toast="「重複照片檢查」規劃使用 MD5/SHA-256 與 pHash 比對相似圖。">
+        <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="重複 檢查 相似 hash phash dedup" data-toast="「重複照片檢查」待開發，預計使用 MD5/SHA-256 與 pHash 比對相似圖。">
           <div class="card-top">
             <span class="card-icon">🔍</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>重複照片檢查</h3>
           <p>自動偵測完全重複或畫面高度相似的媒體檔案。</p>
         </button>
 
-        <button class="module-card" type="button" data-category="manage" data-keywords="垃圾桶 刪除 還原 清空 trash" data-toast="「垃圾桶」規劃提供軟刪除暫存、一鍵還原與徹底清空。">
+        <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="垃圾桶 刪除 還原 清空 trash" data-toast="「垃圾桶」待開發，預計提供軟刪除暫存、一鍵還原與徹底清空。">
           <div class="card-top">
             <span class="card-icon">🗑️</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>垃圾桶</h3>
           <p>暫存已刪除項目，支援還原原路徑與批次清空。</p>
@@ -108,29 +115,29 @@
         <span class="section-meta">腳本目錄：<code class="inline-path">Code/Tool/</code></span>
       </div>
       <div class="card-grid">
-        <button class="module-card" type="button" data-category="download" data-keywords="twitter x 下載 貼文 媒體 gallery-dl cookie" data-toast="「Twitter 下載」已預留 Code/Tool/Twitter/twitter media downloader.py 與 Data/Code Data/x.cookie.txt 位置。">
+        <button class="module-card" type="button" data-category="download" data-status="in-progress" data-keywords="twitter x 下載 貼文 媒體 gallery-dl cookie" data-toast="「Twitter 下載」正在開發中，已預留 Code/Tool/Twitter/twitter media downloader.py。">
           <div class="card-top">
             <span class="card-icon">𝕏</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>Twitter (X) 下載</h3>
           <p>依帳號、貼文網址或日期區間分段抓取原始圖影。</p>
           <span class="card-path">Code/Tool/Twitter/</span>
         </button>
 
-        <button class="module-card" type="button" data-category="download" data-keywords="ig instagram 下載 reels 貼文" data-toast="「IG 下載」目前為規劃中模組。">
+        <button class="module-card" type="button" data-category="download" data-status="todo" data-keywords="ig instagram 下載 reels 貼文" data-toast="「IG 下載」目前為待開發狀態。">
           <div class="card-top">
             <span class="card-icon">📷</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>IG (Instagram) 下載</h3>
           <p>抓取帳號主頁、輪播圖與 Reels 影片並記錄去重。</p>
         </button>
 
-        <button class="module-card" type="button" data-category="download" data-keywords="抖音 douyin 無浮水印 影片 圖集" data-toast="「抖音下載」目前為規劃中模組。">
+        <button class="module-card" type="button" data-category="download" data-status="todo" data-keywords="抖音 douyin 無浮水印 影片 圖集" data-toast="「抖音下載」目前為待開發狀態。">
           <div class="card-top">
             <span class="card-icon">🎵</span>
-            <span class="badge badge-blue">規劃中</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>抖音（大陸）下載</h3>
           <p>解析分享連結與主頁，下載無浮水印原始影片與圖集。</p>
@@ -138,15 +145,15 @@
       </div>
     </section>
 
-    <section class="section-block" data-section="paused">
+    <section class="section-block" data-section="other">
       <div class="section-head">
         <h2>其他入口</h2>
       </div>
       <div class="card-grid">
-        <button class="module-card card-paused" type="button" data-category="paused" data-keywords="漫畫 manga 閱讀 暫緩" data-toast="「漫畫模組」目前暫緩開發，首頁先保留入口位置。">
+        <button class="module-card" type="button" data-category="other" data-status="todo" data-keywords="漫畫 manga 閱讀" data-toast="「漫畫模組」目前為待開發狀態，首頁先保留入口位置。">
           <div class="card-top">
             <span class="card-icon">📚</span>
-            <span class="badge badge-danger">目前不用</span>
+            <span class="badge status-badge"></span>
           </div>
           <h3>漫畫模組</h3>
           <p>預留獨立的本地漫畫閱讀與章節管理空間。</p>
@@ -157,8 +164,8 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <span>MyWeb 新架構起點</span>
-      <span><code class="inline-path">Code/Web/index/</code> · <code class="inline-path">Code/Tool/</code> · <code class="inline-path">Data/</code></span>
+      <span>MyWeb</span>
+      <span><code class="inline-path">Code/Web/index/</code> · <code class="inline-path">Code/Tool/</code></span>
     </div>
   </footer>
 

@@ -1,6 +1,6 @@
 /* =========================================================
    MyWeb 共用樣式 (common.css)
-   統一色彩變數、深淺色主題、導覽列、按鈕與通知樣式
+   統一色彩變數、導覽列、按鈕、徽章與通知樣式
    ========================================================= */
 
 :root {
@@ -9,17 +9,17 @@
   --bg-card: #162033;
   --bg-card-hover: #1c2942;
   --border: rgba(148, 163, 184, 0.16);
-  --border-hover: rgba(96, 165, 250, 0.5);
+  --border-hover: color-mix(in srgb, var(--accent) 55%, transparent);
   --text: #f1f5f9;
   --text-muted: #94a3b8;
   --text-dim: #64748b;
 
   --accent: #3b82f6;
-  --accent-soft: rgba(59, 130, 246, 0.15);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --success: #22c55e;
   --success-soft: rgba(34, 197, 94, 0.14);
   --warn: #f59e0b;
-  --warn-soft: rgba(245, 158, 11, 0.14);
+  --warn-soft: rgba(245, 158, 11, 0.16);
   --danger: #ef4444;
   --danger-soft: rgba(239, 68, 68, 0.14);
 
@@ -27,29 +27,6 @@
   --radius-sm: 10px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   --max-w: 1120px;
-}
-
-[data-theme="light"] {
-  --bg: #f8fafc;
-  --bg-elevated: #ffffff;
-  --bg-card: #ffffff;
-  --bg-card-hover: #f1f5f9;
-  --border: rgba(15, 23, 42, 0.1);
-  --border-hover: rgba(37, 99, 235, 0.45);
-  --text: #0f172a;
-  --text-muted: #475569;
-  --text-dim: #94a3b8;
-
-  --accent: #2563eb;
-  --accent-soft: rgba(37, 99, 235, 0.1);
-  --success: #16a34a;
-  --success-soft: rgba(22, 163, 74, 0.1);
-  --warn: #d97706;
-  --warn-soft: rgba(217, 119, 6, 0.1);
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.1);
-
-  --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
 }
 
 *, *::before, *::after {
@@ -65,6 +42,7 @@ html, body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 a {
@@ -115,14 +93,14 @@ button {
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #8b5cf6));
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: #fff;
   font-size: 0.95rem;
   font-weight: 800;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .topbar-actions {
@@ -159,8 +137,8 @@ button {
 }
 
 .btn-primary:hover {
-  background: #2563eb;
-  border-color: #2563eb;
+  filter: brightness(0.92);
+  border-color: var(--accent);
 }
 
 .badge {
@@ -188,6 +166,11 @@ button {
 .badge-warn {
   background: var(--warn-soft);
   color: var(--warn);
+}
+
+.badge-muted {
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent);
+  color: var(--text-muted);
 }
 
 .badge-danger {

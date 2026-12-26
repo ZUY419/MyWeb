@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>設定 — MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="./settings.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="../index/index.html" class="brand">
+        <span class="brand-mark">M</span>
+        <span>MyWeb</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../index/index.html">← 回首頁</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container settings-main">
+    <div class="settings-head">
+      <h1>設定</h1>
+      <p>自訂 MyWeb 外觀與主題配色，變更會即時預覽並自動儲存至瀏覽器。</p>
+    </div>
+
+    <div class="settings-layout">
+      <section class="settings-card">
+        <h2>快速主題</h2>
+        <div class="preset-grid" id="presetGrid"></div>
+
+        <h2 class="mt-lg">自訂配色</h2>
+        <div class="color-list">
+          <label class="color-row">
+            <span class="color-label">
+              <strong>背景主色</strong>
+              <small>整體頁面背景底色</small>
+            </span>
+            <input type="color" id="cfgBg" />
+          </label>
+          <label class="color-row">
+            <span class="color-label">
+              <strong>卡片底色</strong>
+              <small>首頁與功能區塊卡片背景</small>
+            </span>
+            <input type="color" id="cfgCard" />
+          </label>
+          <label class="color-row">
+            <span class="color-label">
+              <strong>強調色</strong>
+              <small>按鈕、連結與選取狀態主色</small>
+            </span>
+            <input type="color" id="cfgAccent" />
+          </label>
+          <label class="color-row">
+            <span class="color-label">
+              <strong>文字顏色</strong>
+              <small>標題與主要內文顏色</small>
+            </span>
+            <input type="color" id="cfgText" />
+          </label>
+        </div>
+
+        <h2 class="mt-lg">外觀細節</h2>
+        <label class="range-row">
+          <span class="range-head">
+            <span>卡片圓角大小</span>
+            <strong id="cfgRadiusVal">14px</strong>
+          </span>
+          <input type="range" id="cfgRadius" min="6" max="24" step="1" />
+        </label>
+
+        <div class="settings-actions">
+          <button type="button" class="btn" id="resetThemeBtn">重設為預設</button>
+          <button type="button" class="btn btn-primary" id="saveNoticeBtn">套用並儲存</button>
+        </div>
+      </section>
+
+      <aside class="settings-preview">
+        <div class="preview-title">即時預覽</div>
+        <div class="preview-box">
+          <div class="preview-top">
+            <span class="preview-icon">🖼️</span>
+            <span class="badge badge-warn">正在開發</span>
+          </div>
+          <h3>範例模組卡片</h3>
+          <p>調整左側配色或圓角滑桿時，這張卡片與整個頁面都會即時更新。</p>
+          <div class="preview-btns">
+            <span class="btn btn-primary">主要按鈕</span>
+            <span class="btn">次要按鈕</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb 設定</span>
+      <span><code class="inline-path">Code/Web/settings/</code></span>
+    </div>
+  </footer>
+
+  <script src="../common.js"></script>
+  <script src="./settings.js"></script>
+</body>
+</html>
