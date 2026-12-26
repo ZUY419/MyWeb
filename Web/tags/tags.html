@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>標籤管理 — MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="./tags.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="../index/index.html" class="brand">
+        <span class="brand-mark">M</span>
+        <span>MyWeb</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../photo%20album/photo%20album.html">相簿</a>
+        <a class="btn" href="../index/index.html">← 回首頁</a>
+        <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container tags-main">
+    <div class="tags-head">
+      <div>
+        <h1>標籤管理</h1>
+        <p>管理 <code id="tagsFileText" class="inline-path">Data/Tags/tags.json</code> 與封面資料夾 <code id="tagImgsDirText" class="inline-path">Data/Tags/tag imgs/</code>，支援封面照片、新增、改名合併與刪除。</p>
+      </div>
+      <div class="tags-head-actions">
+        <span id="tagsCountBadge" class="badge badge-blue">0 個標籤</span>
+        <span id="taggedFilesBadge" class="badge badge-green">0 筆已標記</span>
+      </div>
+    </div>
+
+    <section class="tags-toolbar">
+      <form id="addTagForm" class="add-tag-form">
+        <input id="newTagInput" type="text" placeholder="輸入新標籤名稱（例如：原神、芙寧娜、桌布）..." autocomplete="off" required />
+        <button type="submit" class="btn btn-primary">新增標籤</button>
+      </form>
+      <input id="tagSearchInput" type="search" placeholder="搜尋標籤..." autocomplete="off" />
+    </section>
+
+    <section id="tagsGrid" class="tags-grid">
+      <div class="tags-empty">載入標籤中...</div>
+    </section>
+  </main>
+
+  <input id="tagCoverFileInput" type="file" accept="image/*" hidden />
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb 標籤管理</span>
+      <span><code class="inline-path">Code/Web/tags/</code> · <code class="inline-path">Data/Tags/tags.json</code> · <code class="inline-path">Data/Tags/tag imgs/</code></span>
+    </div>
+  </footer>
+
+  <script src="../common.js"></script>
+  <script src="./tags.js"></script>
+</body>
+</html>

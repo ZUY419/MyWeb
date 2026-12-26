@@ -31,6 +31,15 @@
     const logConsole = document.getElementById("logConsole");
     const dlFilesCount = document.getElementById("dlFilesCount");
     const dlFilesList = document.getElementById("dlFilesList");
+    const progressBar = document.getElementById("progressBar");
+    const progressStatusText = document.getElementById("progressStatusText");
+    const progressPercentText = document.getElementById("progressPercentText");
+    const pDownloaded = document.getElementById("pDownloaded");
+    const pSkipped = document.getElementById("pSkipped");
+    const pSplit = document.getElementById("pSplit");
+    const pElapsed = document.getElementById("pElapsed");
+    const pSpeed = document.getElementById("pSpeed");
+    const pPostDate = document.getElementById("pPostDate");
 
     // 帳號清單相關元素
     const accountCountBadge = document.getElementById("accountCountBadge");
@@ -104,6 +113,95 @@
       }
     }
 
+    function formatElapsed(seconds) {
+      const s = Math.max(0, Math.floor(seconds || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+    }
+
+    function updateProgressPanel(job) {
+      const p = job.progress || {};
+      const dl = Number(p.downloaded || 0);
+      const sk = Number(p.skipped || 0);
+      const imgs = Number(p.images || 0);
+      const vids = Number(p.videos || 0);
+      const consSkip = Number(p.consecutive_skipped || 0);
+      const rateLimit = Number(p.rate_limited_count || 0);
+
+      pDownloaded.textContent = String(dl);
+      pSkipped.textContent = String(sk);
+      pSplit.textContent = `${imgs} / ${vids}`;
+      pPostDate.textContent = p.current_post_date || "—";
+
+      const startedAt = Number(p.started_at || 0);
+      const endAt = job.running ? Date.now() / 1000 : Number(p.finished_at || startedAt);
+      const elapsedSec = startedAt > 0 ? Math.max(0, endAt - startedAt) : 0;
+      pElapsed.textContent = startedAt > 0 ? formatElapsed(elapsedSec) : "00:00";
+
+      if (elapsedSec >= 3 && dl > 0) {
+        const perMin = (dl / elapsedSec) * 60;
+        pSpeed.textContent = `${perMin.toFixed(1)} 檔/分`;
+      } else {
+        pSpeed.textContent = "—";
+      }
+
+      // 進度條與狀態提示
+      progressBar.className = "progress-fill";
+
+      if (job.running) {
+        // 若有日期區間且有 current_post_ts，可算出真實日期進度百分比（Twitter 由新往舊抓）
+        let datePct = null;
+        if (p.date_from && p.date_to && p.current_post_ts) {
+          const fromTs = new Date(`${p.date_from}T00:00:00`).getTime() / 1000;
+          const toTs = new Date(`${p.date_to}T23:59:59`).getTime() / 1000;
+          if (toTs > fromTs) {
+            const rawPct = ((toTs - Number(p.current_post_ts)) / (toTs - fromTs)) * 100;
+            datePct = Math.max(0, Math.min(99, Math.round(rawPct)));
+          }
+        }
+
+        if (datePct !== null) {
+          progressBar.style.width = `${datePct}%`;
+          progressPercentText.textContent = `日期進度 ${datePct}%`;
+        } else {
+          progressBar.classList.add("indeterminate");
+          progressPercentText.textContent = `已掃描 ${dl + sk} 筆`;
+        }
+
+        if (rateLimit > 0) {
+          progressStatusText.textContent = `遇到限流 (429 ×${rateLimit})，gallery-dl 自動冷卻重試中...`;
+        } else if (consSkip >= 5) {
+          progressStatusText.textContent = `連續略過 ${consSkip} 筆（已接上之前下載過的紀錄）`;
+        } else if (p.current_post_date) {
+          progressStatusText.textContent = `正在由新往舊掃描（目前已到 ${p.current_post_date}）`;
+        } else {
+          progressStatusText.textContent = "正在連線 Twitter 取得媒體清單...";
+        }
+      } else if (job.cancelled) {
+        progressBar.classList.add("warn");
+        progressBar.style.width = "100%";
+        progressStatusText.textContent = "任務已手動取消（已下載的檔案已保留）";
+        progressPercentText.textContent = "已取消";
+      } else if (job.return_code === 0) {
+        progressBar.classList.add("done");
+        progressBar.style.width = "100%";
+        progressStatusText.textContent = `任務完成！共新下載 ${dl} 筆、略過 ${sk} 筆`;
+        progressPercentText.textContent = "100%";
+      } else if (job.return_code !== null && job.return_code !== undefined) {
+        progressBar.classList.add("danger");
+        progressBar.style.width = "100%";
+        progressStatusText.textContent = `任務異常結束（代碼 ${job.return_code}）`;
+        progressPercentText.textContent = "失敗";
+      } else {
+        progressBar.style.width = "0%";
+        progressStatusText.textContent = "待命中（X 不提供帳號總數，下載時會即時顯示速度與抓到哪一天）";
+        progressPercentText.textContent = "—";
+      }
+    }
+
     async function fetchStatus() {
       try {
         const res = await fetch("/api/twitter/status", { cache: "no-store" });
@@ -132,6 +230,7 @@
         isJobRunning = Boolean(job.running);
         activeHandle = String(job.active_handle || "").trim().toLowerCase();
 
+        updateProgressPanel(job);
         startBtn.disabled = isJobRunning;
         cancelBtn.disabled = !isJobRunning;
 
@@ -434,7 +533,8 @@
 
     clearAccountsBtn.addEventListener("click", async () => {
       if (cachedAccounts.length === 0) return;
-      if (!confirm(`確定要清空全部 ${cachedAccounts.length} 個帳號嗎？`)) return;
+      const ok = await window.MyWeb.modalConfirm(`確定要清空全部 ${cachedAccounts.length} 個帳號嗎？`, { title: "清空帳號清單", confirmText: "全部清空", danger: true });
+      if (!ok) return;
       try {
         const res = await fetch("/api/twitter/accounts/clear", { method: "POST" });
         const data = await res.json();

@@ -1,9 +1,10 @@
 /* =========================================================
    本地相簿專屬樣式 (photo album.css)
+   支援三層瀏覽（媒體 → 帳號 → 媒體網格）與輕量縮圖效能優化
    ========================================================= */
 
 .album-main {
-  padding: 32px 20px 20px;
+  padding: 32px 20px 24px;
 }
 
 .album-head {
@@ -12,7 +13,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
 }
 
 .album-head h1 {
@@ -29,13 +30,14 @@
 
 .album-head-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .notice-bar {
   padding: 12px 14px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
   border-radius: var(--radius-sm);
   border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
   background: var(--warn-soft);
@@ -43,6 +45,45 @@
   font-size: 0.86rem;
 }
 
+/* 麵包屑導覽 */
+.breadcrumb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+}
+
+.crumb-btn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+
+.crumb-btn:hover {
+  background: var(--accent-soft);
+}
+
+.crumb-current {
+  font-weight: 700;
+  color: var(--text);
+  padding: 3px 6px;
+}
+
+.crumb-sep {
+  color: var(--text-dim);
+  user-select: none;
+}
+
+/* 工具列 */
 .album-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -50,7 +91,7 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
-  padding: 14px;
+  padding: 12px 14px;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -99,7 +140,6 @@
   color: var(--text-muted);
   font-size: 0.83rem;
   font-weight: 500;
-  transition: all 0.15s ease;
 }
 
 .pill:hover {
@@ -114,7 +154,6 @@
   font-weight: 600;
 }
 
-/* 標籤篩選列 */
 .tag-filter-bar {
   display: flex;
   flex-wrap: wrap;
@@ -130,13 +169,6 @@
   background: var(--bg-card);
   color: var(--text-muted);
   font-size: 0.78rem;
-  font-weight: 500;
-  transition: all 0.15s ease;
-}
-
-.tag-chip:hover {
-  border-color: var(--border-hover);
-  color: var(--text);
 }
 
 .tag-chip.active {
@@ -146,13 +178,94 @@
   font-weight: 600;
 }
 
-/* 縮圖網格 */
+/* 網格共用 */
 .album-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 12px;
 }
 
+/* 資料夾卡片（第一層媒體 / 第二層帳號） */
+.folder-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.folder-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-hover);
+}
+
+.folder-cover {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--bg-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-size: 2.2rem;
+}
+
+.folder-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.folder-body {
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.folder-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--border);
+  background: var(--bg-elevated);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.folder-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.folder-name {
+  font-weight: 700;
+  font-size: 0.94rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-sub {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 媒體卡片（第三層） */
 .media-card {
   display: flex;
   flex-direction: column;
@@ -161,13 +274,14 @@
   background: var(--bg-card);
   overflow: hidden;
   cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: 220px 260px;
+  transition: transform 0.12s ease, border-color 0.12s ease;
 }
 
 .media-card:hover {
   transform: translateY(-2px);
   border-color: var(--border-hover);
-  box-shadow: var(--shadow);
 }
 
 .media-thumb-wrap {
@@ -184,17 +298,41 @@
   display: block;
 }
 
+.video-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: linear-gradient(135deg, #172033, #0f172a);
+  color: var(--text-muted);
+}
+
+.video-play-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.2);
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  color: #fff;
+}
+
 .video-badge {
   position: absolute;
   top: 8px;
   right: 8px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.78);
   color: #fff;
   font-size: 0.7rem;
   font-weight: 700;
-  backdrop-filter: blur(4px);
 }
 
 .media-info {
@@ -205,7 +343,7 @@
 }
 
 .media-name {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -213,7 +351,7 @@
 }
 
 .media-sub {
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   color: var(--text-dim);
   display: flex;
   justify-content: space-between;
@@ -233,6 +371,19 @@
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.load-more-wrap {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.load-more-info {
+  font-size: 0.82rem;
+  color: var(--text-dim);
 }
 
 .album-empty {
@@ -259,8 +410,7 @@
 .lightbox-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.82);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.84);
 }
 
 .lightbox-shell {
@@ -323,7 +473,7 @@
 }
 
 .lb-nav:hover {
-  background: rgba(59, 130, 246, 0.8);
+  background: rgba(59, 130, 246, 0.85);
 }
 
 .lb-prev { left: 12px; }
@@ -347,7 +497,7 @@
 }
 
 .lb-title {
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   word-break: break-all;
 }
 
@@ -429,10 +579,6 @@
   outline: none;
 }
 
-.lb-tag-form input:focus {
-  border-color: var(--accent);
-}
-
 .lb-actions {
   margin-top: auto;
   display: flex;
@@ -472,4 +618,19 @@
     border-top: 1px solid var(--border);
     max-height: 44vh;
   }
+}
+
+.lb-tag-cover-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.72rem;
+  opacity: 0.78;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.lb-tag-cover-btn:hover {
+  opacity: 1;
 }

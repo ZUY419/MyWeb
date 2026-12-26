@@ -3,7 +3,7 @@ Twitter (X) 媒體下載器 (gallery-dl 核心)
 
 路徑配置（自動相對於專案根目錄 MyWeb/）：
 - Cookie 路徑：Data/Code Data/x.com_cookies.txt
-- 去重資料庫：Data/Code Data/twitter_archive.sqlite3
+- 去重資料庫：Data/Code Data/twitter_archives/<account>.sqlite3（每個帳號獨立一顆）
 - 帳號清單  ：Data/Code Data/twitter_accounts.json
 - 輸出目錄  ：Data/Picture Data/Twitter/
 """
@@ -24,7 +24,7 @@ from urllib.parse import quote
 BASE_DIR = Path(__file__).resolve().parents[3]
 CODE_DATA_DIR = BASE_DIR / "Data" / "Code Data"
 COOKIE_PATH = CODE_DATA_DIR / "x.com_cookies.txt"
-ARCHIVE_DB_PATH = CODE_DATA_DIR / "twitter_archive.sqlite3"
+ARCHIVE_DIR = CODE_DATA_DIR / "twitter_archives"
 ACCOUNTS_JSON_PATH = CODE_DATA_DIR / "twitter_accounts.json"
 OUTPUT_DIR = BASE_DIR / "Data" / "Picture Data" / "Twitter"
 
@@ -40,7 +40,7 @@ def check_environment() -> dict:
         "gallery_dl_path": gd or "",
         "cookie_exists": COOKIE_PATH.exists(),
         "cookie_path": str(COOKIE_PATH),
-        "archive_db_path": str(ARCHIVE_DB_PATH),
+        "archive_dir": str(ARCHIVE_DIR),
         "accounts_json_path": str(ACCOUNTS_JSON_PATH),
         "output_dir": str(OUTPUT_DIR),
     }
@@ -475,6 +475,30 @@ def build_search_url(handle: str, date_from: str = "", date_to: str = "") -> str
     return f"https://x.com/search?q={query}&src=typed_query&f=live"
 
 
+def extract_handle_from_target(target: str) -> str:
+    """從 @帳號、網址或搜尋條件中取出小寫帳號名稱，作為 SQLite 檔名。"""
+    raw = (target or "").strip()
+    if not raw:
+        return "_misc"
+    if raw.startswith("http://") or raw.startswith("https://"):
+        m_from = re.search(r"from(?:%3A|:)([A-Za-z0-9_]{1,50})", raw, re.IGNORECASE)
+        if m_from:
+            return m_from.group(1).lower()
+        m_user = re.match(r"https?://(?:www\.)?(?:x|twitter)\.com/([A-Za-z0-9_]{1,50})", raw, re.IGNORECASE)
+        if m_user and m_user.group(1).lower() not in {"i", "home", "search", "explore"}:
+            return m_user.group(1).lower()
+        return "_misc"
+    handle = raw.lstrip("@").strip("/").split("/")[0]
+    if re.match(r"^[A-Za-z0-9_]{1,50}$", handle):
+        return handle.lower()
+    return "_misc"
+
+
+def resolve_archive_db_path(target: str) -> Path:
+    ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+    return ARCHIVE_DIR / f"{extract_handle_from_target(target)}.sqlite3"
+
+
 def build_command(
     target: str,
     date_from: str = "",
@@ -495,16 +519,16 @@ def build_command(
         "--directory",
         str(OUTPUT_DIR),
         "--download-archive",
-        str(ARCHIVE_DB_PATH),
+        str(resolve_archive_db_path(target)),
         "--filename",
-        "{author[name]}_{tweet_id}_{num}.{extension}",
+        "{author[name]}/{author[name]}_{tweet_id}_{num}.{extension}",
     ]
 
     if COOKIE_PATH.exists():
         cmd.extend(["--cookies", str(COOKIE_PATH)])
 
     if sleep_enabled:
-        cmd.extend(["--sleep", "2.0-5.0", "--sleep-request", "1.5-3.0"])
+        cmd.extend(["--sleep", "0.2-0.5", "--sleep-request", "1.5-3.0"])
 
     cmd.append(url)
     return cmd
@@ -574,7 +598,7 @@ def main() -> int:
         info = check_environment()
         print("gallery-dl:", info["gallery_dl_path"] or "未安裝")
         print("Cookie 路徑:", info["cookie_path"], f"(存在: {info['cookie_exists']})")
-        print("去重資料庫:", info["archive_db_path"])
+        print("去重資料庫目錄:", info["archive_dir"])
         print("帳號清單:", info["accounts_json_path"])
         print("輸出目錄:", info["output_dir"])
         return 0

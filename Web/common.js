@@ -166,6 +166,468 @@
     }, duration);
   }
 
+
+  function createModalShell(titleText) {
+    const overlay = document.createElement("div");
+    overlay.className = "mw-modal-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+
+    const modal = document.createElement("div");
+    modal.className = "mw-modal";
+
+    const title = document.createElement("h3");
+    title.className = "mw-modal-title";
+    title.textContent = titleText || "提示";
+
+    const body = document.createElement("div");
+    body.className = "mw-modal-body";
+
+    const actions = document.createElement("div");
+    actions.className = "mw-modal-actions";
+
+    modal.appendChild(title);
+    modal.appendChild(body);
+    modal.appendChild(actions);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+    return { overlay, modal, body, actions };
+  }
+
+  function modalAlert(message, title = "提示") {
+    return new Promise((resolve) => {
+      const { overlay, body, actions } = createModalShell(title);
+      const p = document.createElement("div");
+      p.textContent = message;
+      body.appendChild(p);
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "btn btn-primary";
+      okBtn.textContent = "確定";
+      const close = () => {
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve();
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape" || e.key === "Enter") {
+          e.preventDefault();
+          close();
+        }
+      };
+      okBtn.addEventListener("click", close);
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close();
+      });
+      actions.appendChild(okBtn);
+      document.addEventListener("keydown", onKey);
+      okBtn.focus();
+    });
+  }
+
+  function modalConfirm(message, opts = {}) {
+    return new Promise((resolve) => {
+      const { overlay, body, actions } = createModalShell(opts.title || "確認操作");
+      const p = document.createElement("div");
+      p.textContent = message;
+      body.appendChild(p);
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve(val);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true);
+        }
+      };
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = opts.cancelText || "取消";
+      cancelBtn.addEventListener("click", () => finish(false));
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = opts.danger ? "btn btn-danger" : "btn btn-primary";
+      okBtn.textContent = opts.confirmText || "確定";
+      okBtn.addEventListener("click", () => finish(true));
+
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(false);
+      });
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      document.addEventListener("keydown", onKey);
+      okBtn.focus();
+    });
+  }
+
+  function modalPrompt(message, defaultValue = "", opts = {}) {
+    return new Promise((resolve) => {
+      const { overlay, body, actions } = createModalShell(opts.title || "輸入內容");
+      const p = document.createElement("div");
+      p.textContent = message;
+      body.appendChild(p);
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "mw-modal-input";
+      input.value = defaultValue || "";
+      input.placeholder = opts.placeholder || "";
+      body.appendChild(input);
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve(val);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          finish(input.value);
+        }
+      };
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = opts.cancelText || "取消";
+      cancelBtn.addEventListener("click", () => finish(null));
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "btn btn-primary";
+      okBtn.textContent = opts.confirmText || "確定";
+      okBtn.addEventListener("click", () => finish(input.value));
+
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      document.addEventListener("keydown", onKey);
+      setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 10);
+    });
+  }
+
+  function modalCreateTag(opts = {}) {
+    const parentTags = Array.isArray(opts.parentTags) ? opts.parentTags : [];
+    return new Promise((resolve) => {
+      const { overlay, body, actions } = createModalShell(opts.title || "建立新標籤");
+
+      const nameLabel = document.createElement("label");
+      nameLabel.className = "mw-modal-label";
+      nameLabel.textContent = "標籤名稱";
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "mw-modal-input";
+      nameInput.value = opts.name || "";
+      nameInput.placeholder = "例如：原神、芙寧娜、桌布...";
+      nameLabel.appendChild(nameInput);
+      body.appendChild(nameLabel);
+
+      const typeLabel = document.createElement("div");
+      typeLabel.className = "mw-modal-label";
+      typeLabel.textContent = "請選擇標籤類型";
+      const radioRow = document.createElement("div");
+      radioRow.className = "mw-modal-radio-row";
+
+      const parentChoice = document.createElement("button");
+      parentChoice.type = "button";
+      parentChoice.className = "mw-modal-radio-card active";
+      parentChoice.textContent = "📁 父標籤";
+
+      const childChoice = document.createElement("button");
+      childChoice.type = "button";
+      childChoice.className = "mw-modal-radio-card";
+      childChoice.textContent = "↳ 子標籤";
+
+      radioRow.appendChild(parentChoice);
+      radioRow.appendChild(childChoice);
+      typeLabel.appendChild(radioRow);
+      body.appendChild(typeLabel);
+
+      const parentWrap = document.createElement("div");
+      parentWrap.className = "mw-modal-label";
+      parentWrap.style.display = "none";
+      parentWrap.textContent = "要加到哪個父標籤裡面？";
+
+      const parentSelect = document.createElement("select");
+      parentSelect.className = "mw-modal-select";
+      parentTags.forEach((pt) => {
+        const opt = document.createElement("option");
+        opt.value = pt;
+        opt.textContent = pt;
+        parentSelect.appendChild(opt);
+      });
+      const newOpt = document.createElement("option");
+      newOpt.value = "__new__";
+      newOpt.textContent = "＋ 直接輸入新的父標籤名稱...";
+      parentSelect.appendChild(newOpt);
+      parentWrap.appendChild(parentSelect);
+
+      const newParentInput = document.createElement("input");
+      newParentInput.type = "text";
+      newParentInput.className = "mw-modal-input";
+      newParentInput.placeholder = "輸入新的父標籤名稱...";
+      newParentInput.style.display = parentTags.length === 0 ? "block" : "none";
+      if (parentTags.length === 0) parentSelect.value = "__new__";
+      parentWrap.appendChild(newParentInput);
+      body.appendChild(parentWrap);
+
+      const errorText = document.createElement("div");
+      errorText.style.color = "var(--danger, #ef4444)";
+      errorText.style.fontSize = "0.8rem";
+      errorText.style.display = "none";
+      body.appendChild(errorText);
+
+      let selectedType = "parent";
+      const updateTypeUI = () => {
+        parentChoice.classList.toggle("active", selectedType === "parent");
+        childChoice.classList.toggle("active", selectedType === "child");
+        parentWrap.style.display = selectedType === "child" ? "flex" : "none";
+      };
+      parentChoice.addEventListener("click", () => {
+        selectedType = "parent";
+        errorText.style.display = "none";
+        updateTypeUI();
+      });
+      childChoice.addEventListener("click", () => {
+        selectedType = "child";
+        errorText.style.display = "none";
+        updateTypeUI();
+      });
+      parentSelect.addEventListener("change", () => {
+        newParentInput.style.display = parentSelect.value === "__new__" ? "block" : "none";
+        if (parentSelect.value === "__new__") newParentInput.focus();
+      });
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve(val);
+      };
+      const submit = () => {
+        const name = nameInput.value.trim();
+        if (!name) {
+          errorText.textContent = "請輸入標籤名稱。";
+          errorText.style.display = "block";
+          nameInput.focus();
+          return;
+        }
+        let parent = "";
+        if (selectedType === "child") {
+          parent = parentSelect.value === "__new__" ? newParentInput.value.trim() : parentSelect.value;
+          if (!parent) {
+            errorText.textContent = "請選擇或輸入要加入的父標籤。";
+            errorText.style.display = "block";
+            return;
+          }
+          if (parent.toLowerCase() === name.toLowerCase()) {
+            errorText.textContent = "子標籤不能將自己設為父標籤。";
+            errorText.style.display = "block";
+            return;
+          }
+        }
+        finish({ name, type: selectedType, parent });
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        } else if (e.key === "Enter" && document.activeElement !== parentChoice && document.activeElement !== childChoice) {
+          e.preventDefault();
+          submit();
+        }
+      };
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "取消";
+      cancelBtn.addEventListener("click", () => finish(null));
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "btn btn-primary";
+      okBtn.textContent = opts.confirmText || "建立標籤";
+      okBtn.addEventListener("click", submit);
+
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      document.addEventListener("keydown", onKey);
+      setTimeout(() => nameInput.focus(), 10);
+    });
+  }
+
+  function modalUploadImage(tagName) {
+    return new Promise((resolve) => {
+      const { overlay, body, actions } = createModalShell(`設定「${tagName}」的封面照片`);
+      let chosen = null;
+
+      const zone = document.createElement("div");
+      zone.className = "mw-paste-zone";
+      const hint = document.createElement("div");
+      hint.textContent = "可以直接按 Ctrl+V 貼上剪貼簿圖片，或選擇本機檔案";
+      const preview = document.createElement("img");
+      preview.style.display = "none";
+      zone.appendChild(preview);
+      zone.appendChild(hint);
+
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.accept = "image/*";
+      fileInput.hidden = true;
+
+      const btnRow = document.createElement("div");
+      btnRow.className = "mw-paste-actions";
+
+      const pasteBtn = document.createElement("button");
+      pasteBtn.type = "button";
+      pasteBtn.className = "btn";
+      pasteBtn.textContent = "📋 從剪貼簿貼上";
+
+      const pickBtn = document.createElement("button");
+      pickBtn.type = "button";
+      pickBtn.className = "btn";
+      pickBtn.textContent = "📁 選擇檔案";
+
+      btnRow.appendChild(pasteBtn);
+      btnRow.appendChild(pickBtn);
+      body.appendChild(zone);
+      body.appendChild(btnRow);
+      body.appendChild(fileInput);
+
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "btn btn-primary";
+      okBtn.textContent = "儲存封面";
+      okBtn.disabled = true;
+
+      const setFile = (blob, filename) => {
+        if (!blob) return;
+        if (blob.size > 15 * 1024 * 1024) {
+          hint.textContent = "圖片太大（上限 15 MB），請換一張。";
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || "");
+          chosen = { filename: filename || "pasted.png", dataUrl };
+          preview.src = dataUrl;
+          preview.style.display = "block";
+          hint.textContent = `已準備好：${chosen.filename}`;
+          okBtn.disabled = false;
+        };
+        reader.readAsDataURL(blob);
+      };
+
+      const onPaste = (e) => {
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        for (const item of items) {
+          if (item.type && item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) {
+              e.preventDefault();
+              setFile(file, file.name || `clipboard.${item.type.split("/")[1] || "png"}`);
+              return;
+            }
+          }
+        }
+      };
+
+      pasteBtn.addEventListener("click", async () => {
+        if (navigator.clipboard && navigator.clipboard.read) {
+          try {
+            const clipItems = await navigator.clipboard.read();
+            for (const ci of clipItems) {
+              const imgType = ci.types.find((t) => t.startsWith("image/"));
+              if (imgType) {
+                const blob = await ci.getType(imgType);
+                setFile(blob, `clipboard.${imgType.split("/")[1] || "png"}`);
+                return;
+              }
+            }
+            hint.textContent = "剪貼簿裡目前沒有圖片，請先複製圖片再按貼上。";
+          } catch {
+            hint.textContent = "瀏覽器限制直接讀取剪貼簿，請直接按 Ctrl+V 貼上圖片！";
+          }
+        } else {
+          hint.textContent = "請直接按 Ctrl+V 貼上剪貼簿圖片。";
+        }
+      });
+
+      pickBtn.addEventListener("click", () => {
+        fileInput.value = "";
+        fileInput.click();
+      });
+      fileInput.addEventListener("change", () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (f) setFile(f, f.name);
+      });
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("paste", onPaste);
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve(val);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        } else if (e.key === "Enter" && chosen) {
+          e.preventDefault();
+          finish(chosen);
+        }
+      };
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "取消";
+      cancelBtn.addEventListener("click", () => finish(null));
+      okBtn.addEventListener("click", () => finish(chosen));
+
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      document.addEventListener("paste", onPaste);
+      document.addEventListener("keydown", onKey);
+    });
+  }
+
   window.MyWeb = {
     PRESETS,
     DEFAULT_CONFIG,
@@ -173,6 +635,11 @@
     saveConfig,
     applyConfig,
     showToast,
+    modalAlert,
+    modalConfirm,
+    modalPrompt,
+    modalCreateTag,
+    modalUploadImage,
   };
 
   // 頁面載入立即套用主題，避免閃爍

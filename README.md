@@ -27,6 +27,10 @@ Code/
     │   ├── settings.html             # 設定頁（可客製化主題與即時預覽）
     │   ├── settings.css              # 設定頁樣式
     │   └── settings.js               # 主題預設、色票、圓角滑桿與重設邏輯
+    ├── tags/
+    │   ├── tags.html                 # 標籤管理頁（新增、改名合併、刪除、範例圖預覽）
+    │   ├── tags.css                  # 標籤管理頁樣式
+    │   └── tags.js                   # 串接 /api/tags/* 管理 Data/Tags/tags.json
     └── photo album/
         ├── photo album.html          # 本地相簿頁（縮圖網格、燈箱預覽、標籤編輯）
         ├── photo album.css           # 相簿頁樣式
@@ -55,8 +59,9 @@ Code/
 * **Twitter 帳號清單**（存於本機 `Data/Code Data/twitter_accounts.json`）：
   * **從 X 追蹤清單（List）匯入**：貼上 `https://x.com/i/lists/<ID>` 或純數字 List ID，使用 `gallery-dl --dump-json /i/lists/<ID>/members` 讀取完整成員名單（優先精準採信 `screen_name` / `core.screen_name` / `legacy.screen_name`，排除 `Artist`/`Illustrator` 等職業分類欄位誤抓，並避免 `{name}` 觸發 `KeyError`），並將筆數與欄位診斷即時顯示於右上角日誌區。
   * 每張帳號卡片會顯示精簡的 **頭貼（Avatar）、顯示名稱與 `@handle`**（使用 `referrerPolicy="no-referrer"` 載入頭貼，重新匯入時自動補齊更新）；支援手動新增、搜尋篩選、移除、清空、一鍵「填入」或直接「下載」。
-* **Twitter (X) 下載**：支援 `@帳號` 或貼文網址，「一般媒體下載」與「日期區間補抓」，寫入 `Data/Code Data/twitter_archive.sqlite3` 去重，預設啟用防限流延遲。
+* **Twitter (X) 下載**：支援 `@帳號` 或貼文網址，「一般媒體下載」與「日期區間補抓」，寫入 `Data/Code Data/twitter_archives/<account>.sqlite3` 去重，預設啟用防限流延遲。
 * **輸出目錄**：`Data/Picture Data/Twitter/`。
+* **即時下載進度表**：顯示新下載／已略過筆數、圖片／影片拆分、已耗時、下載速度（檔/分）、從貼文 Snowflake ID 反推的「目前抓到日期」，以及日期區間百分比進度條與限流（429）／連續略過提示。
 * **即時下載連結與排序**：下載中會即時列出可點擊開啟的圖片／影片連結；帳號清單會自動將 **正在下載中的帳號置頂**（顯示「正在下載中」徽章），並依 **最後下載時間（`last_downloaded_at`）** 排序。
 
 
@@ -72,15 +77,23 @@ Code/
 
 
 ### 4. 本地相簿（`Code/Web/photo album/` + `Code/server.py`）
-* 自動遞迴掃描 `Data/Picture Data/` 內的圖片與影片（支援 Range 串流播放影片）。
-* 提供 **資料夾篩選、圖片／影片分類、關鍵字搜尋、排序（最新／最舊／檔名／大小）與標籤篩選列**。
-* 點擊縮圖開啟 **燈箱預覽**（支援 `←` / `→` 切換、`Esc` 關閉），可直接 **新增／移除標籤**（寫入 `Data/Tags/tags.json`）、下載原檔，或 **軟刪除移至 `Data/Picture Data/_Trash/`**。
+* **三層資料夾瀏覽**：**媒體資料夾（如 `Twitter`） → 帳號資料夾（如 `@honkaistarrail`，顯示頭貼與數量） → 圖片／影片網格**，支援麵包屑返回與一鍵 **`整理舊檔進帳號資料夾`**（`POST /api/album/organize`）。
+* **新下載自動分層**：`twitter media downloader.py` 已改為直接存至 `Data/Picture Data/Twitter/<account>/`。
+* **瀏覽效能優化**：
+  * 支援 **縮圖快取**（`GET /api/album/thumb`，安裝 `pip install Pillow` 後自動產生 360px JPEG 快取於 `Data/Code Data/thumb_cache/`，搭配 `Cache-Control`）。
+  * **分批載入**（每批 48 筆＋捲動自動載入下一批）與 CSS `content-visibility: auto`。
+  * 影片卡片於列表僅顯示輕量佔位圖，點擊進燈箱才載入 `<video>` 播放。
+  * 燈箱預覽會預先載入上一張／下一張圖片。
+* 支援關鍵字搜尋、圖片／影片分類、排序（最新／最舊／檔名／大小）、標籤編輯（`Data/Tags/tags.json`）與軟刪除移至 `Data/Picture Data/_Trash/`。
+
+### 5. 標籤管理（`Code/Web/tags/` + `Code/server.py`）
+* 支援新增標籤、**跨全相簿批次改名／合併標籤**、刪除標籤，並顯示使用筆數與縮圖預覽（資料存於 `Data/Tags/tags.json` 與 `tags.json`）。
 
 ## 四、 本機資料目錄（不上傳至 GitHub）
 
 請於本機專案根目錄的 `.gitignore` 中加入 `Data/`：
 * `Data/Code Data/x.com_cookies.txt`
-* `Data/Code Data/twitter_archive.sqlite3`
+* `Data/Code Data/twitter_archives/<account>.sqlite3`
 * `Data/Code Data/twitter_accounts.json`
 * `Data/Picture Data/`
 * `Data/Tags/`
@@ -94,3 +107,14 @@ Code/
 - [x] Windows 一鍵重複啟動批次檔（`Code/start_myweb.bat`）
 - [x] 完成 `photo album` 相簿瀏覽、燈箱預覽、標籤編輯與軟刪除
 - [ ] 實作標籤編輯、合併照片、重複檢查、垃圾桶與 IG / 抖音下載
+
+
+### 標籤封面與即時建立
+- 統一使用 `Data/Tags/tags.json`（內建 `__tags__` 記錄標籤與封面檔名，不再另建 `tag_list.json`）。
+- 標籤封面圖片統一儲存於 `Data/Tags/tag imgs/`。
+- 在相簿預覽視窗輸入新標籤時會直接建立並套用至該照片，亦可一鍵將該張照片設為標籤封面。
+
+- **父／子標籤與剪貼簿上傳封面**：建立標籤（無論在標籤管理頁或相簿預覽視窗）時會先詢問為父標籤或子標籤（子標籤需指定父標籤），並支援 `Ctrl+V` 剪貼簿貼上與檔案上傳封面圖片。
+- **獨立照片雙擊 Delete 刪除與自訂彈窗**：燈箱預覽時連按兩次 `Delete`（第一次提示確認、第二次確定移至垃圾桶，按 `Esc` 可取消），並將所有原生 `alert` / `confirm` / `prompt` 換成自訂彈出視窗。
+
+- **下載加速設定**：保留 Twitter API 翻頁間隔 `--sleep-request 1.5-3.0` 以防 `429` 限流，並將單檔下載間隔 `--sleep` 由 `2.0-5.0` 秒調降為 `0.2-0.5` 秒，大幅加快媒體抓取速度。

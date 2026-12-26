@@ -91,7 +91,7 @@
 
             <label class="check-row">
               <input id="sleepEnabled" type="checkbox" checked />
-              <span>啟用防限流請求延遲（建議保持開啟）</span>
+              <span>啟用防限流請求延遲（API 翻頁 1.5–3s／單檔 0.2–0.5s）</span>
             </label>
 
             <div class="form-actions">
@@ -107,6 +107,41 @@
             <span id="jobBadge" class="badge badge-muted">待命中</span>
           </div>
           <div id="jobMeta" class="job-meta">尚無執行中的任務。</div>
+          <div class="progress-panel" id="progressPanel">
+            <div class="progress-track">
+              <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
+            </div>
+            <div class="progress-hint-row">
+              <span id="progressStatusText">待命中</span>
+              <span id="progressPercentText">—</span>
+            </div>
+            <div class="progress-stats-grid">
+              <div class="pstat">
+                <span class="pstat-label">新下載</span>
+                <strong id="pDownloaded">0</strong>
+              </div>
+              <div class="pstat">
+                <span class="pstat-label">已略過</span>
+                <strong id="pSkipped">0</strong>
+              </div>
+              <div class="pstat">
+                <span class="pstat-label">圖片 / 影片</span>
+                <strong id="pSplit">0 / 0</strong>
+              </div>
+              <div class="pstat">
+                <span class="pstat-label">已耗時</span>
+                <strong id="pElapsed">00:00</strong>
+              </div>
+              <div class="pstat">
+                <span class="pstat-label">下載速度</span>
+                <strong id="pSpeed">—</strong>
+              </div>
+              <div class="pstat">
+                <span class="pstat-label">目前抓到日期</span>
+                <strong id="pPostDate">—</strong>
+              </div>
+            </div>
+          </div>
           <pre id="logConsole" class="log-console">等待開始下載...</pre>
           <div class="dl-files-box">
             <div class="dl-files-head">

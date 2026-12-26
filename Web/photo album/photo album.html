@@ -15,6 +15,7 @@
         <span>MyWeb</span>
       </a>
       <div class="topbar-actions">
+        <a class="btn" href="../tags/tags.html">標籤管理</a>
         <a class="btn" href="../downloader/downloader.html">媒體下載</a>
         <a class="btn" href="../index/index.html">← 回首頁</a>
         <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
@@ -26,10 +27,12 @@
     <div class="album-head">
       <div>
         <h1>本地相簿</h1>
-        <p>瀏覽 <code id="albumDirText" class="inline-path">Data/Picture Data/</code> 內的圖片與影片，支援標籤篩選、編輯與軟刪除。</p>
+        <p>依 <strong>媒體資料夾 → 帳號資料夾</strong> 分層瀏覽 <code id="albumDirText" class="inline-path">Data/Picture Data/</code>，支援縮圖快取與分批載入。</p>
       </div>
       <div class="album-head-actions">
+        <span id="perfBadge" class="badge badge-muted">檢查縮圖引擎...</span>
         <span id="albumCountBadge" class="badge badge-blue">0 筆媒體</span>
+        <button id="organizeBtn" type="button" class="btn hidden">整理舊檔進帳號資料夾</button>
         <button id="refreshBtn" type="button" class="btn">重新掃描</button>
       </div>
     </div>
@@ -38,12 +41,17 @@
       目前未連線至本機後端。請先雙擊 <code class="inline-path">Code/start_myweb.bat</code> 啟動伺服器，再透過 <code class="inline-path">http://127.0.0.1:8765</code> 開啟此頁面。
     </div>
 
-    <section class="album-toolbar">
+    <div id="pillowHint" class="notice-bar hidden">
+      目前未安裝 <strong>Pillow</strong>，縮圖會直接載入原圖而較容易卡頓。建議執行 <code class="inline-path">pip install Pillow</code> 啟用自動快取小縮圖，瀏覽速度會大幅提升。
+    </div>
+
+    <!-- 階層麵包屑導覽 -->
+    <nav id="breadcrumbBar" class="breadcrumb-bar" aria-label="相簿路徑"></nav>
+
+    <!-- 篩選列（在第三層瀏覽照片時顯示，也可搜尋） -->
+    <section id="albumToolbar" class="album-toolbar hidden">
       <div class="toolbar-left">
-        <input id="searchInput" type="search" placeholder="搜尋檔名、資料夾或標籤..." autocomplete="off" />
-        <select id="folderSelect" aria-label="篩選資料夾">
-          <option value="all">全部資料夾</option>
-        </select>
+        <input id="searchInput" type="search" placeholder="搜尋檔名或標籤..." autocomplete="off" />
         <select id="sortSelect" aria-label="排序方式">
           <option value="newest">最新優先</option>
           <option value="oldest">最舊優先</option>
@@ -61,9 +69,15 @@
 
     <section id="tagFilterBar" class="tag-filter-bar hidden" aria-label="標籤篩選"></section>
 
+    <!-- 內容區：第一層媒體資料夾 / 第二層帳號資料夾 / 第三層照片網格 -->
     <section id="albumGrid" class="album-grid">
       <div class="album-empty">載入相簿中...</div>
     </section>
+
+    <div id="loadMoreWrap" class="load-more-wrap hidden">
+      <button id="loadMoreBtn" type="button" class="btn">載入更多</button>
+      <span id="loadMoreInfo" class="load-more-info"></span>
+    </div>
   </main>
 
   <!-- 燈箱預覽與標籤編輯 -->
@@ -88,7 +102,8 @@
           <label class="lb-section-title" for="lbTagInput">標籤編輯</label>
           <div id="lbTagsList" class="lb-tags-list"></div>
           <form id="lbTagForm" class="lb-tag-form">
-            <input id="lbTagInput" type="text" placeholder="輸入標籤後按 Enter..." autocomplete="off" />
+            <input id="lbTagInput" type="text" list="lbTagSuggestions" placeholder="輸入標籤後按 Enter（新標籤自動建立）..." autocomplete="off" />
+            <datalist id="lbTagSuggestions"></datalist>
             <button type="submit" class="btn btn-primary">新增</button>
           </form>
         </div>
