@@ -91,7 +91,7 @@
 
             <label class="check-row">
               <input id="sleepEnabled" type="checkbox" checked />
-              <span>啟用防限流請求延遲（API 翻頁 1.5–3s／單檔 0.2–0.5s）</span>
+              <span>啟用防限流請求延遲（API 翻頁 3–5s／單檔 0.8–1.5s）</span>
             </label>
 
             <div class="form-actions">
@@ -139,6 +139,20 @@
               <div class="pstat">
                 <span class="pstat-label">目前抓到日期</span>
                 <strong id="pPostDate">—</strong>
+              </div>
+            </div>
+            <div class="rl-strip" id="rlStrip">
+              <div class="rl-item">
+                <span class="pstat-label">上次限流時間</span>
+                <strong id="rlLastTime">尚無紀錄</strong>
+              </div>
+              <div class="rl-item">
+                <span class="pstat-label">冷卻倒數</span>
+                <strong id="rlCountdown">✅ 可安全下載</strong>
+              </div>
+              <div class="rl-item">
+                <span class="pstat-label">推估 API 用量（15分）</span>
+                <strong id="rlEstimate">約 0 / 50 次</strong>
               </div>
             </div>
           </div>

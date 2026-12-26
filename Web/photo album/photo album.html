@@ -53,17 +53,26 @@
       <div class="toolbar-left">
         <input id="searchInput" type="search" placeholder="搜尋檔名或標籤..." autocomplete="off" />
         <select id="sortSelect" aria-label="排序方式">
-          <option value="newest">最新優先</option>
-          <option value="oldest">最舊優先</option>
+          <option value="tweet_desc" selected>貼文 ID（新 → 舊）</option>
+          <option value="tweet_asc">貼文 ID（舊 → 新）</option>
+          <option value="newest">檔案時間（新 → 舊）</option>
+          <option value="oldest">檔案時間（舊 → 新）</option>
           <option value="name">檔名 A–Z</option>
           <option value="size">檔案大小（大→小）</option>
         </select>
       </div>
 
-      <div class="type-pills" id="typePills">
-        <button type="button" class="pill active" data-type="all">全部</button>
-        <button type="button" class="pill" data-type="image">圖片</button>
-        <button type="button" class="pill" data-type="video">影片</button>
+      <div class="toolbar-pills-group">
+        <div class="type-pills" id="typePills" aria-label="媒體類型篩選">
+          <button type="button" class="pill active" data-type="all">全部類型</button>
+          <button type="button" class="pill" data-type="image">圖片</button>
+          <button type="button" class="pill" data-type="video">影片</button>
+        </div>
+        <div class="type-pills" id="tagStatusPills" aria-label="標籤狀態篩選">
+          <button type="button" class="pill active" data-status="all">全部狀態</button>
+          <button type="button" class="pill" data-status="tagged">已標籤</button>
+          <button type="button" class="pill" data-status="untagged">未標籤</button>
+        </div>
       </div>
     </section>
 

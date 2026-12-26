@@ -20,6 +20,7 @@
     const searchInput = document.getElementById("searchInput");
     const sortSelect = document.getElementById("sortSelect");
     const typePills = Array.from(document.querySelectorAll("#typePills .pill"));
+    const tagStatusPills = Array.from(document.querySelectorAll("#tagStatusPills .pill"));
     const tagFilterBar = document.getElementById("tagFilterBar");
     const albumGrid = document.getElementById("albumGrid");
     const loadMoreWrap = document.getElementById("loadMoreWrap");
@@ -57,6 +58,7 @@
     let filteredItems = [];
     let renderedCount = 0;
     let activeType = "all";
+    let activeTagStatus = "all";
     let activeTag = "";
     let activeIndex = -1;
 
@@ -135,12 +137,129 @@
       }
     }
 
+
+    const tagHoverPreview = document.createElement("div");
+    tagHoverPreview.className = "tag-hover-preview hidden";
+    const tagHoverImg = document.createElement("img");
+    const tagHoverLabel = document.createElement("div");
+    tagHoverLabel.className = "tag-hover-preview-label";
+    tagHoverPreview.appendChild(tagHoverImg);
+    tagHoverPreview.appendChild(tagHoverLabel);
+    document.body.appendChild(tagHoverPreview);
+
+    function positionTagHoverPreview(ev) {
+      const pad = 14;
+      const w = 200;
+      const h = 156;
+      let left = ev.clientX + pad;
+      let top = ev.clientY - h - 10;
+      if (left + w > window.innerWidth - 10) left = ev.clientX - w - pad;
+      if (top < 10) top = ev.clientY + 18;
+      tagHoverPreview.style.left = `${Math.max(8, left)}px`;
+      tagHoverPreview.style.top = `${Math.max(8, top)}px`;
+    }
+
+    function attachTagHoverPreview(el, tagKey) {
+      el.addEventListener("mouseenter", (ev) => {
+        const entry = getTagEntry(tagKey);
+        if (!entry.image) return;
+        tagHoverImg.src = `/api/tags/image?name=${encodeURIComponent(entry.image)}`;
+        tagHoverLabel.textContent = formatTagLabel(tagKey, true);
+        positionTagHoverPreview(ev);
+        tagHoverPreview.classList.remove("hidden");
+      });
+      el.addEventListener("mousemove", (ev) => {
+        if (!tagHoverPreview.classList.contains("hidden")) {
+          positionTagHoverPreview(ev);
+        }
+      });
+      el.addEventListener("mouseleave", () => {
+        tagHoverPreview.classList.add("hidden");
+      });
+    }
+
+    function getTagEntry(tagKey) {
+      const m = tagMeta[tagKey];
+      if (m && typeof m === "object") {
+        const name = m.name || (tagKey.includes("/") ? tagKey.split("/").slice(1).join("/") : tagKey);
+        const parent = m.parent || (tagKey.includes("/") ? tagKey.split("/")[0] : "");
+        return { key: tagKey, name, parent, type: m.type || (parent ? "child" : "parent"), image: m.image || "", aliases: Array.isArray(m.aliases) ? m.aliases : [] };
+      }
+      const hasSlash = tagKey.includes("/");
+      return {
+        key: tagKey,
+        name: hasSlash ? tagKey.split("/").slice(1).join("/") : tagKey,
+        parent: hasSlash ? tagKey.split("/")[0] : "",
+        type: hasSlash ? "child" : "parent",
+        image: "",
+      };
+    }
+
+    function getDuplicateNameSet() {
+      const counts = new Map();
+      allTags.forEach((tk) => {
+        const n = getTagEntry(tk).name.toLowerCase();
+        counts.set(n, (counts.get(n) || 0) + 1);
+      });
+      const dup = new Set();
+      counts.forEach((c, n) => {
+        if (c > 1) dup.add(n);
+      });
+      return dup;
+    }
+
+    function formatTagLabel(tagKey, forceParent = false) {
+      const e = getTagEntry(tagKey);
+      if (forceParent && e.parent) return `${e.parent} / ${e.name}`;
+      const dup = getDuplicateNameSet();
+      if (e.parent && dup.has(e.name.toLowerCase())) return `${e.parent} / ${e.name}`;
+      return e.name;
+    }
+
+    function tagMatchesSearch(tagKey, q) {
+      if (!q) return true;
+      const e = getTagEntry(tagKey);
+      const aliasHit = Array.isArray(e.aliases) && e.aliases.some((a) => String(a).toLowerCase().includes(q));
+      return (
+        tagKey.toLowerCase().includes(q) ||
+        e.name.toLowerCase().includes(q) ||
+        (e.parent || "").toLowerCase().includes(q) ||
+        aliasHit
+      );
+    }
+
     function renderTagFilterBar() {
-      if (!selectedAccount || !allTags.length) {
+      if (!selectedAccount) {
         tagFilterBar.classList.add("hidden");
         tagFilterBar.innerHTML = "";
         return;
       }
+
+      const scopeItems = allItems.filter(
+        (item) => (!selectedMedia || item.media === selectedMedia) && (!selectedAccount || item.account === selectedAccount)
+      );
+      const usageCounts = new Map();
+      scopeItems.forEach((item) => {
+        (item.tags || []).forEach((tk) => {
+          usageCounts.set(tk, (usageCounts.get(tk) || 0) + 1);
+        });
+      });
+
+      const q = (searchInput.value || "").trim().toLowerCase();
+      // 預設只顯示目前帳號已經使用過的標籤；有輸入搜尋字時，未使用的標籤也能被搜尋到
+      const visibleTags = allTags.filter((t) => {
+        const count = usageCounts.get(t) || 0;
+        if (q) return tagMatchesSearch(t, q);
+        return count > 0 || activeTag === t;
+      });
+
+      // 若目前完全沒有已使用標籤也沒有搜尋，隱藏標籤篩選列
+      if (!q && visibleTags.length === 0) {
+        tagFilterBar.classList.add("hidden");
+        tagFilterBar.innerHTML = "";
+        return;
+      }
+
       tagFilterBar.classList.remove("hidden");
       tagFilterBar.innerHTML = "";
 
@@ -155,11 +274,20 @@
       });
       tagFilterBar.appendChild(allBtn);
 
-      allTags.forEach((t) => {
+      visibleTags.forEach((t) => {
+        const count = usageCounts.get(t) || 0;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = `tag-chip${activeTag === t ? " active" : ""}`;
-        btn.textContent = `# ${t}`;
+        btn.className = `tag-chip${activeTag === t ? " active" : ""}${count === 0 ? " tag-chip-unused" : ""}`;
+        const label = document.createElement("span");
+        label.textContent = `# ${formatTagLabel(t)}`;
+        const countSpan = document.createElement("span");
+        countSpan.className = "tag-chip-count";
+        countSpan.textContent = count > 0 ? `(${count})` : "(未使用)";
+        btn.appendChild(label);
+        btn.appendChild(countSpan);
+        btn.title = `${formatTagLabel(t, true)} · ${count > 0 ? `已標記 ${count} 筆` : "目前帳號尚未使用"}`;
+        attachTagHoverPreview(btn, t);
         btn.addEventListener("click", () => {
           activeTag = activeTag === t ? "" : t;
           renderTagFilterBar();
@@ -167,6 +295,13 @@
         });
         tagFilterBar.appendChild(btn);
       });
+
+      if (q && visibleTags.length === 0) {
+        const hint = document.createElement("span");
+        hint.className = "tag-filter-hint";
+        hint.textContent = "找不到符合搜尋的標籤";
+        tagFilterBar.appendChild(hint);
+      }
     }
 
     function renderMediaFolders() {
@@ -300,15 +435,39 @@
         if (selectedMedia && item.media !== selectedMedia) return false;
         if (selectedAccount && item.account !== selectedAccount) return false;
         if (activeType !== "all" && item.type !== activeType) return false;
-        if (activeTag && !(item.tags || []).includes(activeTag)) return false;
+        const itemTags = item.tags || [];
+        if (activeTagStatus === "tagged" && itemTags.length === 0) return false;
+        if (activeTagStatus === "untagged" && itemTags.length > 0) return false;
+        if (activeTag && !itemTags.includes(activeTag)) return false;
         if (q) {
-          const hay = `${item.name} ${(item.tags || []).join(" ")}`.toLowerCase();
+          const tagTexts = itemTags.map((tk) => {
+            const e = getTagEntry(tk);
+            return `${tk} ${e.name} ${e.parent} ${(e.aliases || []).join(" ")}`;
+          }).join(" ");
+          const hay = `${item.name} ${tagTexts}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
+      const compareTweetId = (a, b, desc) => {
+        const ta = a.tweet_id ? BigInt(a.tweet_id) : null;
+        const tb = b.tweet_id ? BigInt(b.tweet_id) : null;
+        if (ta !== null && tb !== null) {
+          if (ta !== tb) {
+            return desc ? (tb > ta ? 1 : -1) : (ta > tb ? 1 : -1);
+          }
+          // 同篇貼文內依 _1, _2, _3 順序排列
+          return (a.post_index || 0) - (b.post_index || 0);
+        }
+        if (ta !== null) return -1;
+        if (tb !== null) return 1;
+        return desc ? (b.mtime - a.mtime) : (a.mtime - b.mtime);
+      };
+
       filteredItems.sort((a, b) => {
+        if (sort === "tweet_desc") return compareTweetId(a, b, true);
+        if (sort === "tweet_asc") return compareTweetId(a, b, false);
         if (sort === "oldest") return a.mtime - b.mtime;
         if (sort === "name") return a.name.localeCompare(b.name);
         if (sort === "size") return b.size - a.size;
@@ -382,7 +541,8 @@
           item.tags.slice(0, 3).forEach((t) => {
             const pill = document.createElement("span");
             pill.className = "mini-tag";
-            pill.textContent = t;
+            pill.textContent = formatTagLabel(t);
+            pill.title = formatTagLabel(t, true);
             tagsEl.appendChild(pill);
           });
           if (item.tags.length > 3) {
@@ -467,6 +627,9 @@
       allTags.forEach((t) => {
         const opt = document.createElement("option");
         opt.value = t;
+        const e = getTagEntry(t);
+        const al = e.aliases && e.aliases.length ? ` (${e.aliases[0]})` : "";
+        opt.label = (e.parent ? `${e.parent} / ${e.name}` : e.name) + al;
         lbTagSuggestions.appendChild(opt);
       });
     }
@@ -476,16 +639,16 @@
         const res = await fetch("/api/tags/set-image-from-album", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tag: tagName, path: item.path }),
+          body: JSON.stringify({ key: tagName, path: item.path }),
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
           window.MyWeb?.showToast(data.error || "設定標籤封面失敗");
           return;
         }
-        tagMeta[tagName] = { image: data.image || "" };
+        tagMeta[tagName] = { ...(tagMeta[tagName] || {}), image: data.image || "" };
         renderLightboxTags(item);
-        window.MyWeb?.showToast(`已將這張照片設為「${tagName}」的封面`);
+        window.MyWeb?.showToast(`已將這張照片設為「${formatTagLabel(tagName, true)}」的封面`);
       } catch {
         window.MyWeb?.showToast("設定標籤封面請求失敗");
       }
@@ -507,7 +670,10 @@
       tags.forEach((tag) => {
         const chip = document.createElement("span");
         chip.className = "lb-tag-item";
-        chip.textContent = tag;
+        const tEntry = getTagEntry(tag);
+        chip.textContent = formatTagLabel(tag);
+        chip.title = formatTagLabel(tag, true);
+        attachTagHoverPreview(chip, tag);
 
         if (item.type === "image") {
           const coverBtn = document.createElement("button");
@@ -520,13 +686,13 @@
           coverBtn.addEventListener("click", () => setTagCoverFromPhoto(tag, item));
           coverBtn.addEventListener("contextmenu", async (e) => {
             e.preventDefault();
-            const picked = await window.MyWeb.modalUploadImage(tag);
+            const picked = await window.MyWeb.modalUploadImage(formatTagLabel(tag, true));
             if (!picked || !picked.dataUrl) return;
             try {
               const res = await fetch("/api/tags/upload-image", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ tag, filename: picked.filename, data_url: picked.dataUrl }),
+                body: JSON.stringify({ key: tag, filename: picked.filename, data_url: picked.dataUrl }),
               });
               const data = await res.json();
               if (!res.ok || !data.ok) {
@@ -535,7 +701,7 @@
               }
               tagMeta[tag] = { ...(tagMeta[tag] || {}), image: data.image || "" };
               renderLightboxTags(item);
-              window.MyWeb?.showToast(`已透過剪貼簿/檔案更新「${tag}」封面`);
+              window.MyWeb?.showToast(`已透過剪貼簿/檔案更新「${formatTagLabel(tag, true)}」封面`);
             } catch {
               await window.MyWeb.modalAlert("上傳封面請求失敗。", "連線錯誤");
             }
@@ -549,13 +715,13 @@
         pasteCoverBtn.textContent = "📋";
         pasteCoverBtn.title = "從剪貼簿貼上或上傳「" + tag + "」的封面圖片";
         pasteCoverBtn.addEventListener("click", async () => {
-          const picked = await window.MyWeb.modalUploadImage(tag);
+          const picked = await window.MyWeb.modalUploadImage(formatTagLabel(tag, true));
           if (!picked || !picked.dataUrl) return;
           try {
             const res = await fetch("/api/tags/upload-image", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ tag, filename: picked.filename, data_url: picked.dataUrl }),
+              body: JSON.stringify({ key: tag, filename: picked.filename, data_url: picked.dataUrl }),
             });
             const data = await res.json();
             if (!res.ok || !data.ok) {
@@ -564,7 +730,7 @@
             }
             tagMeta[tag] = { ...(tagMeta[tag] || {}), image: data.image || "" };
             renderLightboxTags(item);
-            window.MyWeb?.showToast(`已更新「${tag}」的封面圖片`);
+            window.MyWeb?.showToast(`已更新「${formatTagLabel(tag, true)}」的封面圖片`);
           } catch {
             await window.MyWeb.modalAlert("上傳封面請求失敗。", "連線錯誤");
           }
@@ -621,6 +787,7 @@
     }
 
     function closeLightbox() {
+      tagHoverPreview.classList.add("hidden");
       disarmDelete();
       lightbox.classList.add("hidden");
       lbMediaWrap.innerHTML = "";
@@ -658,7 +825,7 @@
         renderTagFilterBar();
         applyItemFilters();
         if (Array.isArray(data.created_tags) && data.created_tags.length > 0) {
-          window.MyWeb?.showToast(`已建立新標籤「${data.created_tags.join("、")}」並加入這張照片`);
+          window.MyWeb?.showToast(`已建立新標籤「${data.created_tags.map((x) => (typeof x === "string" ? x : (x.parent ? x.parent + " / " + x.name : x.name))).join("、")}」並加入這張照片`);
         } else {
           window.MyWeb?.showToast("已更新標籤");
         }
@@ -774,13 +941,24 @@
       window.MyWeb?.showToast("已重新掃描相簿");
     });
 
-    searchInput.addEventListener("input", applyItemFilters);
+    searchInput.addEventListener("input", () => {
+      renderTagFilterBar();
+      applyItemFilters();
+    });
     sortSelect.addEventListener("change", applyItemFilters);
 
     typePills.forEach((pill) => {
       pill.addEventListener("click", () => {
         typePills.forEach((p) => p.classList.toggle("active", p === pill));
         activeType = pill.dataset.type || "all";
+        applyItemFilters();
+      });
+    });
+
+    tagStatusPills.forEach((pill) => {
+      pill.addEventListener("click", () => {
+        tagStatusPills.forEach((p) => p.classList.toggle("active", p === pill));
+        activeTagStatus = pill.dataset.status || "all";
         applyItemFilters();
       });
     });
@@ -797,27 +975,48 @@
       const val = lbTagInput.value.trim();
       if (!val) return;
       const item = filteredItems[activeIndex];
-      const exists = allTags.some((t) => t.toLowerCase() === val.toLowerCase());
-      if (!exists) {
-        const spec = await window.MyWeb.modalCreateTag({
-          name: val,
-          parentTags,
-          title: `首次建立標籤「${val}」`,
-          confirmText: "建立並加入照片",
-        });
-        if (!spec) return;
-        const next = Array.from(new Set([...(item.tags || []), spec.name]));
+
+      // 1. 直接符合完整鍵值（例如 "遊戲A/小黑" 或唯一父標籤）
+      const exactKey = allTags.find((t) => t.toLowerCase() === val.toLowerCase());
+      if (exactKey) {
+        const next = Array.from(new Set([...(item.tags || []), exactKey]));
         lbTagInput.value = "";
-        const newTagMeta = {
-          [spec.name]: { type: spec.type, parent: spec.parent || "", image: "" },
-        };
-        saveItemTags(item, next, newTagMeta);
+        saveItemTags(item, next);
         return;
       }
-      const canonical = allTags.find((t) => t.toLowerCase() === val.toLowerCase()) || val;
-      const next = Array.from(new Set([...(item.tags || []), canonical]));
+
+      // 2. 依顯示名稱比對（可能有多個不同父標籤底下的同名角色）
+      const nameMatches = allTags
+        .map((tk) => getTagEntry(tk))
+        .filter((e) => e.name.toLowerCase() === val.toLowerCase());
+
+      if (nameMatches.length > 0) {
+        const choice = await window.MyWeb.modalChooseTag(val, nameMatches);
+        if (!choice) return;
+        if (choice.action === "use") {
+          const next = Array.from(new Set([...(item.tags || []), choice.key]));
+          lbTagInput.value = "";
+          saveItemTags(item, next);
+          return;
+        }
+        // choice.action === "create" -> 往下建立另一個同名標籤
+      }
+
+      // 3. 建立新標籤（可選父標籤或子標籤，允許不同父標籤下同名）
+      const spec = await window.MyWeb.modalCreateTag({
+        name: val,
+        parentTags,
+        title: nameMatches.length > 0 ? `建立另一個同名標籤「${val}」` : `首次建立標籤「${val}」`,
+        confirmText: "建立並加入照片",
+      });
+      if (!spec) return;
+      const newKey = spec.type === "child" && spec.parent ? `${spec.parent}/${spec.name}` : spec.name;
+      const next = Array.from(new Set([...(item.tags || []), newKey]));
       lbTagInput.value = "";
-      saveItemTags(item, next);
+      const newTagMeta = {
+        [newKey]: { type: spec.type, name: spec.name, parent: spec.parent || "", image: "" },
+      };
+      saveItemTags(item, next, newTagMeta);
     });
 
     document.addEventListener("keydown", (e) => {

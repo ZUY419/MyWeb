@@ -36,6 +36,79 @@ TAG_IMGS_DIR = BASE_DIR / "Data" / "Tags" / "tag imgs"
 TAGS_META_KEY = "__tags__"
 
 
+def make_tag_key(name: str, t_type: str = "parent", parent: str = "") -> str:
+    n = str(name or "").strip()
+    par = str(parent or "").strip()
+    if t_type == "child" and par:
+        return f"{par}/{n}"
+    return n
+
+
+def migrate_legacy_tags_data(data: dict) -> tuple[dict, bool]:
+    """相容舊版：若舊的 __tags__ 中有子標籤尚未採用「父/子」複合鍵，自動在記憶體轉為複合鍵。"""
+    changed = False
+    meta = data.get(TAGS_META_KEY)
+    if not isinstance(meta, dict):
+        data[TAGS_META_KEY] = {}
+        return data, True
+
+    key_remap: dict[str, str] = {}
+    new_meta: dict[str, dict] = {}
+
+    for raw_k, raw_v in list(meta.items()):
+        k = str(raw_k).strip()
+        if not k:
+            changed = True
+            continue
+        info = raw_v if isinstance(raw_v, dict) else {}
+        t_type = str(info.get("type", "parent")).strip().lower()
+        if t_type not in {"parent", "child"}:
+            t_type = "parent"
+        parent_name = str(info.get("parent", "")).strip() if t_type == "child" else ""
+        if t_type == "child" and not parent_name:
+            if "/" in k:
+                parent_name, _ = k.split("/", 1)
+                parent_name = parent_name.strip()
+            else:
+                t_type = "parent"
+        display_name = str(info.get("name", "")).strip()
+        if not display_name:
+            display_name = k.split("/", 1)[1].strip() if (t_type == "child" and "/" in k) else k
+        img_name = str(info.get("image", "")).strip()
+
+        target_key = make_tag_key(display_name, t_type, parent_name)
+        if target_key != k:
+            key_remap[k] = target_key
+            changed = True
+
+        new_meta[target_key] = {
+            "type": t_type,
+            "name": display_name,
+            "parent": parent_name if t_type == "child" else "",
+            "image": img_name,
+        }
+
+    data[TAGS_META_KEY] = new_meta
+
+    if key_remap:
+        for rel_path, tlist in list(data.items()):
+            if rel_path == TAGS_META_KEY or not isinstance(tlist, list):
+                continue
+            updated = []
+            seen = set()
+            for raw_t in tlist:
+                ts = str(raw_t).strip()
+                mapped = key_remap.get(ts, ts)
+                if mapped and mapped.lower() not in seen:
+                    seen.add(mapped.lower())
+                    updated.append(mapped)
+            if updated != tlist:
+                data[rel_path] = updated
+                changed = True
+
+    return data, changed
+
+
 def load_tags_data() -> dict:
     if not TAGS_FILE.exists():
         return {TAGS_META_KEY: {}}
@@ -43,8 +116,7 @@ def load_tags_data() -> dict:
         data = json.loads(TAGS_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             return {TAGS_META_KEY: {}}
-        if TAGS_META_KEY not in data or not isinstance(data.get(TAGS_META_KEY), dict):
-            data[TAGS_META_KEY] = {}
+        data, _ = migrate_legacy_tags_data(data)
         return data
     except Exception:
         return {TAGS_META_KEY: {}}
@@ -80,11 +152,11 @@ def resolve_safe_tag_image(filename: str) -> Optional[Path]:
     return target
 
 
-def make_tag_image_filename(tag_name: str, ext: str) -> str:
+def make_tag_image_filename(tag_key: str, ext: str) -> str:
     clean_ext = ext.lower() if ext.lower() in {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".avif"} else ".jpg"
-    safe = re.sub(r'[\\/:*?"<>|]+', "_", tag_name).strip(" ._") or "tag"
+    safe = re.sub(r'[\\/:*?"<>|]+', "_", tag_key).strip(" ._") or "tag"
     safe = safe[:40]
-    digest = hashlib.sha1(f"{tag_name}:{time.time_ns()}".encode("utf-8")).hexdigest()[:8]
+    digest = hashlib.sha1(f"{tag_key}:{time.time_ns()}".encode("utf-8")).hexdigest()[:8]
     return f"{safe}_{digest}{clean_ext}"
 
 
@@ -97,18 +169,56 @@ def remove_tag_image_file(filename: str) -> None:
             pass
 
 
-def normalize_tag_meta_entry(info: object) -> dict:
+def normalize_tag_meta_entry(info: object, key_hint: str = "") -> dict:
     if not isinstance(info, dict):
-        return {"type": "parent", "parent": "", "image": ""}
+        info = {}
     t_type = str(info.get("type", "parent")).strip().lower()
     if t_type not in {"parent", "child"}:
         t_type = "parent"
     parent_name = str(info.get("parent", "")).strip() if t_type == "child" else ""
+    if t_type == "child" and not parent_name and "/" in key_hint:
+        parent_name = key_hint.split("/", 1)[0].strip()
     if t_type == "child" and not parent_name:
         t_type = "parent"
+    display_name = str(info.get("name", "")).strip()
+    if not display_name:
+        display_name = key_hint.split("/", 1)[1].strip() if (t_type == "child" and "/" in key_hint) else key_hint
     cand = str(info.get("image", "")).strip()
     img_name = cand if (cand and resolve_safe_tag_image(cand)) else ""
-    return {"type": t_type, "parent": parent_name, "image": img_name}
+    raw_aliases = info.get("aliases", [])
+    clean_aliases = []
+    seen_a = set()
+    if isinstance(raw_aliases, list):
+        for a in raw_aliases:
+            sa = str(a).strip()
+            if sa and sa.lower() not in seen_a:
+                seen_a.add(sa.lower())
+                clean_aliases.append(sa)
+    return {
+        "type": t_type,
+        "name": display_name,
+        "parent": parent_name if t_type == "child" else "",
+        "image": img_name,
+        "aliases": clean_aliases,
+    }
+
+
+def build_tag_meta_payload(meta: dict) -> tuple[dict, list[str], list[dict]]:
+    normalized: dict[str, dict] = {}
+    for tk, tv in meta.items():
+        key = str(tk).strip()
+        if not key:
+            continue
+        normalized[key] = normalize_tag_meta_entry(tv, key)
+    parent_tags = sorted(
+        [v["name"] for v in normalized.values() if v["type"] == "parent"],
+        key=lambda s: s.lower(),
+    )
+    tag_items = sorted(
+        [{"key": k, **v} for k, v in normalized.items()],
+        key=lambda x: (x["parent"].lower(), x["name"].lower()),
+    )
+    return normalized, parent_tags, tag_items
 
 
 def build_tags_summary() -> dict:
@@ -117,18 +227,20 @@ def build_tags_summary() -> dict:
     stats: dict[str, dict] = {}
     tagged_files = 0
 
-    for t, info in meta.items():
-        ts = str(t).strip()
-        if not ts:
+    for tkey, info in meta.items():
+        tk = str(tkey).strip()
+        if not tk:
             continue
-        norm = normalize_tag_meta_entry(info)
-        stats[ts] = {
-            "name": ts,
+        norm = normalize_tag_meta_entry(info, tk)
+        stats[tk] = {
+            "key": tk,
+            "name": norm["name"],
             "count": 0,
             "samples": [],
             "image": norm["image"],
             "type": norm["type"],
             "parent": norm["parent"],
+            "aliases": norm["aliases"],
             "children_count": 0,
         }
 
@@ -138,26 +250,29 @@ def build_tags_summary() -> dict:
         clean_list = [str(x).strip() for x in tlist if str(x).strip()]
         if clean_list:
             tagged_files += 1
-        for t in clean_list:
-            if t not in stats:
-                stats[t] = {
-                    "name": t,
+        for tk in clean_list:
+            if tk not in stats:
+                norm = normalize_tag_meta_entry({}, tk)
+                stats[tk] = {
+                    "key": tk,
+                    "name": norm["name"],
                     "count": 0,
                     "samples": [],
                     "image": "",
-                    "type": "parent",
-                    "parent": "",
+                    "type": norm["type"],
+                    "parent": norm["parent"],
+                    "aliases": [],
                     "children_count": 0,
                 }
-            stats[t]["count"] += 1
-            if len(stats[t]["samples"]) < 12:
-                stats[t]["samples"].append(rel_path)
+            stats[tk]["count"] += 1
+            if len(stats[tk]["samples"]) < 12:
+                stats[tk]["samples"].append(rel_path)
 
     for info in stats.values():
         if info["type"] == "child" and info["parent"] in stats:
             stats[info["parent"]]["children_count"] += 1
 
-    tag_items = sorted(stats.values(), key=lambda x: (-x["count"], x["name"].lower()))
+    tag_items = sorted(stats.values(), key=lambda x: (-x["count"], x["parent"].lower(), x["name"].lower()))
     parent_tags = sorted(
         [x["name"] for x in stats.values() if x["type"] == "parent"],
         key=lambda s: s.lower(),
@@ -169,6 +284,8 @@ def build_tags_summary() -> dict:
         "tags_file": str(TAGS_FILE),
         "tag_imgs_dir": str(TAG_IMGS_DIR),
     }
+
+
 THUMB_CACHE_DIR = BASE_DIR / "Data" / "Code Data" / "thumb_cache"
 
 try:
@@ -324,9 +441,7 @@ def scan_album_items() -> dict:
     tags_data = load_tags_data()
     tags_map = {k: v for k, v in tags_data.items() if k != TAGS_META_KEY and isinstance(v, list)}
     raw_tag_meta = get_tag_meta(tags_data)
-    tag_meta = {}
-    for tk, tv in raw_tag_meta.items():
-        tag_meta[tk] = normalize_tag_meta_entry(tv)
+    tag_meta, parent_tags, tag_items = build_tag_meta_payload(raw_tag_meta)
     profiles = get_account_profile_map()
 
     items = []
@@ -368,6 +483,10 @@ def scan_album_items() -> dict:
         for t in clean_tags:
             all_tags.add(t)
 
+        m_tid = re.search(r"_(\d{10,25})_(\d+)\.", p.name)
+        tweet_id = m_tid.group(1) if m_tid else ""
+        post_index = int(m_tid.group(2)) if m_tid else 0
+
         item = {
             "path": rel_posix,
             "name": p.name,
@@ -378,6 +497,8 @@ def scan_album_items() -> dict:
             "type": mtype,
             "size": stat.st_size,
             "mtime": stat.st_mtime,
+            "tweet_id": tweet_id,
+            "post_index": post_index,
             "tags": clean_tags,
         }
         items.append(item)
@@ -440,7 +561,8 @@ def scan_album_items() -> dict:
         "account_folders": account_folders,
         "all_tags": sorted(all_tags),
         "tag_meta": tag_meta,
-        "parent_tags": sorted([k for k, v in tag_meta.items() if v.get("type") == "parent"], key=lambda s: s.lower()),
+        "tag_items": tag_items,
+        "parent_tags": parent_tags,
         "flat_twitter_count": flat_twitter_count,
         "has_pillow": HAS_PILLOW,
         "picture_dir": str(PICTURE_DIR),
@@ -477,6 +599,126 @@ def tweet_id_to_date_str(filename: str) -> tuple[Optional[float], str]:
     return None, ""
 
 
+
+RATE_LIMIT_FILE = BASE_DIR / "Data" / "Code Data" / "twitter_rate_limit.json"
+RATE_WINDOW_SEC = 15 * 60
+DEFAULT_API_LIMIT_EST = 50
+_RL_LOCK = threading.Lock()
+
+
+def _default_rl_data() -> dict:
+    return {
+        "last_429_ts": 0.0,
+        "last_429_text": "",
+        "cooldown_until_ts": 0.0,
+        "total_429_count": 0,
+        "window_started_ts": 0.0,
+        "window_scanned_items": 0,
+        "window_api_est": 0,
+        "history_api_before_429": [],
+        "estimated_limit": DEFAULT_API_LIMIT_EST,
+    }
+
+
+def load_rl_data() -> dict:
+    if not RATE_LIMIT_FILE.exists():
+        return _default_rl_data()
+    try:
+        raw = json.loads(RATE_LIMIT_FILE.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            base = _default_rl_data()
+            base.update(raw)
+            return base
+    except Exception:
+        pass
+    return _default_rl_data()
+
+
+def save_rl_data(data: dict) -> None:
+    try:
+        RATE_LIMIT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        RATE_LIMIT_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def record_rl_scan_item() -> None:
+    now = time.time()
+    with _RL_LOCK:
+        data = load_rl_data()
+        ws = float(data.get("window_started_ts") or 0.0)
+        if not ws or (now - ws) >= RATE_WINDOW_SEC:
+            data["window_started_ts"] = now
+            data["window_scanned_items"] = 0
+            data["window_api_est"] = 0
+        scanned = int(data.get("window_scanned_items") or 0) + 1
+        data["window_scanned_items"] = scanned
+        data["window_api_est"] = max(1, (scanned + 19) // 20)
+        save_rl_data(data)
+
+
+def record_rl_429(raw_line: str = "") -> None:
+    now = time.time()
+    cooldown_until = now + RATE_WINDOW_SEC
+    m_wait = re.search(r"Waiting until\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})", raw_line, re.IGNORECASE)
+    if m_wait:
+        try:
+            t_struct = time.strptime(m_wait.group(1), "%Y-%m-%d %H:%M:%S")
+            parsed_ts = time.mktime(t_struct)
+            if parsed_ts > now:
+                cooldown_until = parsed_ts
+        except Exception:
+            pass
+    with _RL_LOCK:
+        data = load_rl_data()
+        last_ts = float(data.get("last_429_ts") or 0.0)
+        is_new_event = (now - last_ts) >= 20.0
+        data["last_429_ts"] = now
+        data["last_429_text"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now))
+        data["cooldown_until_ts"] = max(float(data.get("cooldown_until_ts") or 0.0), cooldown_until) if not is_new_event else cooldown_until
+        data["total_429_count"] = int(data.get("total_429_count") or 0) + 1
+        if is_new_event:
+            est = int(data.get("window_api_est") or 0)
+            if est >= 5:
+                hist = list(data.get("history_api_before_429") or [])
+                hist.append(est)
+                hist = hist[-10:]
+                data["history_api_before_429"] = hist
+                avg = round(sum(hist) / len(hist))
+                data["estimated_limit"] = max(10, min(200, int(avg)))
+        save_rl_data(data)
+
+
+def get_rate_limit_snapshot() -> dict:
+    now = time.time()
+    with _RL_LOCK:
+        data = load_rl_data()
+        ws = float(data.get("window_started_ts") or 0.0)
+        if ws and (now - ws) >= RATE_WINDOW_SEC:
+            window_api = 0
+            window_scanned = 0
+        else:
+            window_api = int(data.get("window_api_est") or 0)
+            window_scanned = int(data.get("window_scanned_items") or 0)
+        cooldown_until = float(data.get("cooldown_until_ts") or 0.0)
+        remaining_sec = max(0, int(round(cooldown_until - now)))
+        est_limit = int(data.get("estimated_limit") or DEFAULT_API_LIMIT_EST)
+        hist = data.get("history_api_before_429") or []
+        return {
+            "last_429_ts": float(data.get("last_429_ts") or 0.0),
+            "last_429_text": str(data.get("last_429_text") or ""),
+            "cooldown_until_ts": cooldown_until,
+            "cooldown_remaining_sec": remaining_sec,
+            "total_429_count": int(data.get("total_429_count") or 0),
+            "window_api_est": window_api,
+            "window_scanned_items": window_scanned,
+            "estimated_limit": est_limit,
+            "remaining_api_est": max(0, est_limit - window_api),
+            "sample_count": len(hist),
+            "server_now_ts": now,
+        }
+
+
 class DownloadState:
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -510,9 +752,11 @@ class DownloadState:
         raw_line = (line or "").strip()
         if not raw_line:
             return
-        if "429" in raw_line or "Too Many Requests" in raw_line or "rate limit" in raw_line.lower():
-            with self.lock:
-                self.rate_limited_count += 1
+        if "429" in raw_line or "Too Many Requests" in raw_line or "rate limit" in raw_line.lower() or "waiting until" in raw_line.lower():
+            if "waiting until" not in raw_line.lower():
+                with self.lock:
+                    self.rate_limited_count += 1
+            record_rl_429(raw_line)
         is_skipped = raw_line.startswith("#")
         clean_line = raw_line.lstrip("#").strip()
         if not clean_line or clean_line.startswith("["):
@@ -526,6 +770,7 @@ class DownloadState:
                 base_res = PICTURE_DIR.resolve()
                 rel = resolved.relative_to(base_res).as_posix()
                 now_ts = time.time()
+                record_rl_scan_item()
                 with self.lock:
                     if post_date:
                         self.current_post_date = post_date
@@ -592,6 +837,7 @@ def start_download_job(
     date_from: str = "",
     date_to: str = "",
     sleep_enabled: bool = True,
+    mode: str = "auto",
 ) -> tuple[bool, str]:
     with STATE.lock:
         if STATE.running:
@@ -631,8 +877,45 @@ def start_download_job(
     def worker() -> None:
         try:
             STATE.add_log(f"開始任務：{target}")
-            if date_from or date_to:
-                STATE.add_log(f"日期區間：{date_from or '不限'} ~ {date_to or '不限'}")
+            eff_date_from = date_from
+            eff_date_to = date_to
+            eff_mode = (mode or "auto").strip().lower()
+            abort_after = 0
+            is_backfill_run = False
+
+            created_at = TWITTER_MOD.get_account_created_at(target)
+            if created_at:
+                STATE.add_log(f"[帳號資訊] 建立日期：{created_at}（不會抓取早於此日期的貼文）")
+                if eff_date_from and eff_date_from < created_at:
+                    eff_date_from = created_at
+                    STATE.add_log(f"[安全限制] 開始日期已自動修正為帳號建立日：{created_at}")
+
+            if eff_mode == "auto" and not eff_date_from and not eff_date_to:
+                acc_list = TWITTER_MOD.load_accounts()
+                handle_key = TWITTER_MOD.extract_handle_from_target(target)
+                acc_obj = next((a for a in acc_list if str(a.get("handle", "")).lower() == handle_key), None)
+                reached_oldest = bool(acc_obj.get("reached_oldest")) if acc_obj else False
+                if reached_oldest:
+                    eff_mode = "update"
+                    abort_after = 30
+                    STATE.add_log("[模式] 此帳號已抓到最舊貼文 → 切換為「更新最新貼文」（連續略過 30 筆自動停止）")
+                else:
+                    eff_mode = "backfill"
+                    is_backfill_run = True
+                    arch_stats = TWITTER_MOD.get_archive_date_stats(target)
+                    if arch_stats.get("resume_until_date"):
+                        eff_date_to = arch_stats["resume_until_date"]
+                        STATE.add_log(f"[模式] 往回補抓舊貼文 → 直接從 {eff_date_to} 往更舊接續（跳過已抓較新貼文）")
+                    else:
+                        STATE.add_log("[模式] 往回補抓舊貼文 → 從最新開始抓到最舊貼文")
+            elif eff_mode == "update":
+                abort_after = 30
+                STATE.add_log("[模式] 手動選擇「更新最新貼文」（連續略過 30 筆自動停止）")
+            elif eff_mode == "backfill" and not eff_date_from:
+                is_backfill_run = True
+
+            if eff_date_from or eff_date_to:
+                STATE.add_log(f"日期區間：{eff_date_from or '不限'} ~ {eff_date_to or '不限'}")
 
             def on_proc(proc: subprocess.Popen) -> None:
                 with STATE.lock:
@@ -640,9 +923,10 @@ def start_download_job(
 
             rc = TWITTER_MOD.run_download(
                 target=target,
-                date_from=date_from,
-                date_to=date_to,
+                date_from=eff_date_from,
+                date_to=eff_date_to,
                 sleep_enabled=sleep_enabled,
+                abort_after=abort_after,
                 on_log=STATE.add_log,
                 on_process=on_proc,
             )
@@ -723,7 +1007,25 @@ class MyWebHandler(SimpleHTTPRequestHandler):
         if path == "/api/twitter/status":
             env = TWITTER_MOD.check_environment()
             job = STATE.snapshot()
-            self._send_json({"ok": True, "env": env, "job": job})
+            self._send_json({"ok": True, "env": env, "job": job, "rate_limit": get_rate_limit_snapshot()})
+            return
+
+        if path == "/api/tags/photos":
+            qs = parse_qs(parsed.query)
+            tag_key = (qs.get("key", [""])[0] or "").strip()
+            if not tag_key:
+                self._send_json({"ok": False, "error": "缺少標籤鍵值。"}, status=400)
+                return
+            data = load_tags_data()
+            matched = []
+            for rel_path, tlist in data.items():
+                if rel_path == TAGS_META_KEY or not isinstance(tlist, list):
+                    continue
+                if tag_key in [str(x).strip() for x in tlist if str(x).strip()]:
+                    target = resolve_safe_media_path(rel_path)
+                    if target and target.suffix.lower() in IMAGE_EXTS:
+                        matched.append(rel_path)
+            self._send_json({"ok": True, "key": tag_key, "photos": matched})
             return
 
         if path == "/api/tags/list":
@@ -828,7 +1130,13 @@ class MyWebHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/twitter/accounts":
             accounts = TWITTER_MOD.load_accounts()
-            self._send_json({"ok": True, "accounts": accounts})
+            enriched = []
+            for acc in accounts:
+                item = dict(acc)
+                item["reached_oldest"] = bool(acc.get("reached_oldest", False))
+                item["archive_stats"] = TWITTER_MOD.get_archive_date_stats(acc.get("handle", ""))
+                enriched.append(item)
+            self._send_json({"ok": True, "accounts": enriched})
             return
 
         return super().do_GET()
@@ -844,6 +1152,7 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                 date_from = str(data.get("date_from", "")).strip()
                 date_to = str(data.get("date_to", "")).strip()
                 sleep_enabled = bool(data.get("sleep_enabled", True))
+                mode = str(data.get("mode", "auto")).strip().lower()
                 if not target:
                     self._send_json({"ok": False, "error": "請輸入帳號名稱或貼文網址。"}, status=400)
                     return
@@ -853,6 +1162,7 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                     date_from=date_from,
                     date_to=date_to,
                     sleep_enabled=sleep_enabled,
+                    mode=mode,
                 )
                 self._send_json({"ok": ok, "message": msg}, status=200 if ok else 409)
             except Exception as exc:
@@ -891,6 +1201,27 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
 
+        if path == "/api/twitter/accounts/toggle-reached":
+            try:
+                data = self._read_json()
+                handle = str(data.get("handle", "")).strip()
+                reached = bool(data.get("reached", False))
+                if not handle:
+                    self._send_json({"ok": False, "error": "缺少帳號名稱。"}, status=400)
+                    return
+                TWITTER_MOD.set_account_reached_oldest(handle, reached)
+                accounts = TWITTER_MOD.load_accounts()
+                enriched = []
+                for acc in accounts:
+                    item = dict(acc)
+                    item["reached_oldest"] = bool(acc.get("reached_oldest", False))
+                    item["archive_stats"] = TWITTER_MOD.get_archive_date_stats(acc.get("handle", ""))
+                    enriched.append(item)
+                self._send_json({"ok": True, "accounts": enriched})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
         if path == "/api/twitter/accounts/clear":
             try:
                 TWITTER_MOD.save_accounts([])
@@ -922,6 +1253,107 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
 
+        if path == "/api/tags/import":
+            try:
+                req = self._read_json()
+                raw_payload = req.get("data")
+                if isinstance(raw_payload, str):
+                    text = raw_payload.strip()
+                    if not text:
+                        self._send_json({"ok": False, "error": "請貼上 JSON 內容。"}, status=400)
+                        return
+                    # 允許使用者直接貼上片段（未包外層 {} 且可能結尾有逗號）
+                    if not text.startswith("{"):
+                        text = "{" + text.rstrip().rstrip(",") + "}"
+                    else:
+                        text = re.sub(r",\s*}$", "}", text)
+                    raw_payload = json.loads(text)
+                if not isinstance(raw_payload, dict):
+                    self._send_json({"ok": False, "error": "JSON 格式必須為物件（Key-Value）。"}, status=400)
+                    return
+
+                # 若使用者貼上整個 tags.json，取其中的 __tags__
+                source_map = raw_payload.get(TAGS_META_KEY) if (TAGS_META_KEY in raw_payload and isinstance(raw_payload.get(TAGS_META_KEY), dict)) else raw_payload
+
+                data = load_tags_data()
+                meta = get_tag_meta(data)
+                added = 0
+                updated = 0
+
+                for raw_k, raw_v in source_map.items():
+                    if raw_k == TAGS_META_KEY or not isinstance(raw_v, dict):
+                        continue
+                    k = str(raw_k).strip()
+                    if not k:
+                        continue
+
+                    raw_parent = raw_v.get("parent")
+                    parent_name = str(raw_parent).strip() if raw_parent else ""
+                    raw_type = str(raw_v.get("type", "")).strip().lower()
+                    if raw_type in {"parent", "child"}:
+                        t_type = raw_type
+                    else:
+                        t_type = "child" if parent_name else "parent"
+                    if t_type == "child" and not parent_name:
+                        t_type = "parent"
+
+                    display_name = str(raw_v.get("name", "")).strip()
+                    if not display_name:
+                        display_name = k.split("/", 1)[1].strip() if (t_type == "child" and "/" in k) else k
+
+                    if t_type == "child" and parent_name and parent_name not in meta:
+                        meta[parent_name] = {
+                            "type": "parent",
+                            "name": parent_name,
+                            "parent": "",
+                            "image": "",
+                            "aliases": [],
+                        }
+                        added += 1
+
+                    tkey = make_tag_key(display_name, t_type, parent_name)
+                    incoming_aliases = raw_v.get("aliases", [])
+                    clean_in_aliases = []
+                    seen_in = set()
+                    if isinstance(incoming_aliases, list):
+                        for a in incoming_aliases:
+                            sa = str(a).strip()
+                            if sa and sa.lower() not in seen_in:
+                                seen_in.add(sa.lower())
+                                clean_in_aliases.append(sa)
+
+                    if tkey in meta:
+                        cur = normalize_tag_meta_entry(meta[tkey], tkey)
+                        cur_lower = {a.lower() for a in cur["aliases"]}
+                        merged = list(cur["aliases"])
+                        changed = False
+                        for a in clean_in_aliases:
+                            if a.lower() not in cur_lower:
+                                merged.append(a)
+                                cur_lower.add(a.lower())
+                                changed = True
+                        cur["aliases"] = merged
+                        meta[tkey] = cur
+                        if changed:
+                            updated += 1
+                    else:
+                        meta[tkey] = {
+                            "type": t_type,
+                            "name": display_name,
+                            "parent": parent_name if t_type == "child" else "",
+                            "image": "",
+                            "aliases": clean_in_aliases,
+                        }
+                        added += 1
+
+                save_tags_data(data)
+                self._send_json({"ok": True, "added": added, "updated": updated, **build_tags_summary()})
+            except json.JSONDecodeError as exc:
+                self._send_json({"ok": False, "error": f"JSON 解析失敗：{exc}"}, status=400)
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
         if path == "/api/tags/add":
             try:
                 req = self._read_json()
@@ -931,6 +1363,9 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                 if not name:
                     self._send_json({"ok": False, "error": "請輸入標籤名稱。"}, status=400)
                     return
+                if "/" in name:
+                    self._send_json({"ok": False, "error": "標籤名稱請勿包含斜線「/」。"}, status=400)
+                    return
                 if t_type not in {"parent", "child"}:
                     t_type = "parent"
                 if t_type == "child" and not parent_name:
@@ -939,19 +1374,54 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                 if t_type == "child" and parent_name.lower() == name.lower():
                     self._send_json({"ok": False, "error": "子標籤不能將自己設為父標籤。"}, status=400)
                     return
+
                 data = load_tags_data()
                 meta = get_tag_meta(data)
                 if t_type == "child" and parent_name not in meta:
-                    meta[parent_name] = {"type": "parent", "parent": "", "image": ""}
-                existing_key = next((x for x in meta.keys() if x.lower() == name.lower()), None)
-                if existing_key is None:
-                    meta[name] = {
+                    meta[parent_name] = {"type": "parent", "name": parent_name, "parent": "", "image": ""}
+                tkey = make_tag_key(name, t_type, parent_name)
+                if tkey.lower() not in {x.lower() for x in meta.keys()}:
+                    meta[tkey] = {
                         "type": t_type,
+                        "name": name,
                         "parent": parent_name if t_type == "child" else "",
                         "image": "",
                     }
                     save_tags_data(data)
-                self._send_json({"ok": True, **build_tags_summary()})
+                self._send_json({"ok": True, "key": tkey, **build_tags_summary()})
+            except Exception as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=500)
+            return
+
+        if path == "/api/tags/aliases":
+            try:
+                req = self._read_json()
+                tag_key = str(req.get("key") or req.get("tag") or "").strip()
+                raw_aliases = req.get("aliases", [])
+                if not tag_key:
+                    self._send_json({"ok": False, "error": "缺少標籤鍵值。"}, status=400)
+                    return
+                if isinstance(raw_aliases, str):
+                    parts = re.split(r"[\r\n,，;；]+", raw_aliases)
+                elif isinstance(raw_aliases, list):
+                    parts = [str(x) for x in raw_aliases]
+                else:
+                    parts = []
+                clean_aliases = []
+                seen = set()
+                for x in parts:
+                    s = x.strip()
+                    if s and s.lower() not in seen:
+                        seen.add(s.lower())
+                        clean_aliases.append(s)
+
+                data = load_tags_data()
+                meta = get_tag_meta(data)
+                cur = normalize_tag_meta_entry(meta.get(tag_key), tag_key)
+                cur["aliases"] = clean_aliases
+                meta[tag_key] = cur
+                save_tags_data(data)
+                self._send_json({"ok": True, "key": tag_key, "aliases": clean_aliases, **build_tags_summary()})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
@@ -959,13 +1429,64 @@ class MyWebHandler(SimpleHTTPRequestHandler):
         if path == "/api/tags/rename":
             try:
                 req = self._read_json()
-                old_name = str(req.get("old_name", "")).strip()
+                old_key = str(req.get("key") or req.get("old_name") or "").strip()
                 new_name = str(req.get("new_name", "")).strip()
-                if not old_name or not new_name:
+                if not old_key or not new_name:
                     self._send_json({"ok": False, "error": "請輸入原本與新的標籤名稱。"}, status=400)
                     return
+                if "/" in new_name:
+                    self._send_json({"ok": False, "error": "標籤名稱請勿包含斜線「/」。"}, status=400)
+                    return
+
                 data = load_tags_data()
                 meta = get_tag_meta(data)
+                old_entry = normalize_tag_meta_entry(meta.pop(old_key, None), old_key)
+                if old_entry["type"] == "child":
+                    new_key = make_tag_key(new_name, "child", old_entry["parent"])
+                    key_map = {old_key: new_key}
+                    new_entry = {
+                        "type": "child",
+                        "name": new_name,
+                        "parent": old_entry["parent"],
+                        "image": old_entry["image"],
+                    }
+                else:
+                    new_key = make_tag_key(new_name, "parent", "")
+                    key_map = {old_key: new_key}
+                    new_entry = {
+                        "type": "parent",
+                        "name": new_name,
+                        "parent": "",
+                        "image": old_entry["image"],
+                    }
+                    for tk, tv in list(meta.items()):
+                        entry = normalize_tag_meta_entry(tv, tk)
+                        if entry["type"] == "child" and entry["parent"] == old_entry["name"]:
+                            meta.pop(tk, None)
+                            nk = make_tag_key(entry["name"], "child", new_name)
+                            key_map[tk] = nk
+                            entry["parent"] = new_name
+                            if nk in meta:
+                                existing = normalize_tag_meta_entry(meta[nk], nk)
+                                if entry["image"] and not existing["image"]:
+                                    existing["image"] = entry["image"]
+                                elif entry["image"]:
+                                    remove_tag_image_file(entry["image"])
+                                meta[nk] = existing
+                            else:
+                                meta[nk] = entry
+
+                if new_key not in meta:
+                    meta[new_key] = new_entry
+                else:
+                    target_meta = normalize_tag_meta_entry(meta[new_key], new_key)
+                    if new_entry.get("image"):
+                        if not target_meta.get("image"):
+                            target_meta["image"] = new_entry["image"]
+                        else:
+                            remove_tag_image_file(new_entry["image"])
+                    meta[new_key] = target_meta
+
                 changed_files = 0
                 for rel_path, tlist in list(data.items()):
                     if rel_path == TAGS_META_KEY or not isinstance(tlist, list):
@@ -975,34 +1496,16 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                     hit = False
                     for raw_t in tlist:
                         ts = str(raw_t).strip()
-                        if ts == old_name:
-                            ts = new_name
+                        mapped = key_map.get(ts, ts)
+                        if mapped != ts:
                             hit = True
-                        if ts and ts.lower() not in seen:
-                            seen.add(ts.lower())
-                            updated.append(ts)
+                        if mapped and mapped.lower() not in seen:
+                            seen.add(mapped.lower())
+                            updated.append(mapped)
                     if hit:
                         data[rel_path] = updated
                         changed_files += 1
 
-                old_meta = normalize_tag_meta_entry(meta.pop(old_name, None))
-                if new_name not in meta:
-                    meta[new_name] = old_meta
-                else:
-                    target_meta = normalize_tag_meta_entry(meta[new_name])
-                    if old_meta.get("image"):
-                        if not target_meta.get("image"):
-                            target_meta["image"] = old_meta["image"]
-                        else:
-                            remove_tag_image_file(old_meta["image"])
-                    meta[new_name] = target_meta
-                for tk, tv in list(meta.items()):
-                    entry = normalize_tag_meta_entry(tv)
-                    if entry["type"] == "child" and entry["parent"] == old_name:
-                        entry["parent"] = new_name if new_name != tk else ""
-                        if not entry["parent"]:
-                            entry["type"] = "parent"
-                        meta[tk] = entry
                 save_tags_data(data)
                 self._send_json({"ok": True, "changed_files": changed_files, **build_tags_summary()})
             except Exception as exc:
@@ -1012,12 +1515,37 @@ class MyWebHandler(SimpleHTTPRequestHandler):
         if path == "/api/tags/delete":
             try:
                 req = self._read_json()
-                name = str(req.get("name", "")).strip()
-                if not name:
-                    self._send_json({"ok": False, "error": "缺少標籤名稱。"}, status=400)
+                del_key = str(req.get("key") or req.get("name") or "").strip()
+                if not del_key:
+                    self._send_json({"ok": False, "error": "缺少標籤鍵值。"}, status=400)
                     return
                 data = load_tags_data()
                 meta = get_tag_meta(data)
+                old_raw = meta.pop(del_key, None)
+                old_entry = normalize_tag_meta_entry(old_raw, del_key)
+                if old_entry.get("image"):
+                    remove_tag_image_file(old_entry["image"])
+
+                key_map: dict[str, str] = {}
+                if old_entry["type"] == "parent":
+                    for tk, tv in list(meta.items()):
+                        entry = normalize_tag_meta_entry(tv, tk)
+                        if entry["type"] == "child" and entry["parent"] == old_entry["name"]:
+                            meta.pop(tk, None)
+                            promoted_key = entry["name"]
+                            key_map[tk] = promoted_key
+                            entry["type"] = "parent"
+                            entry["parent"] = ""
+                            if promoted_key not in meta:
+                                meta[promoted_key] = entry
+                            elif entry.get("image"):
+                                target_meta = normalize_tag_meta_entry(meta[promoted_key], promoted_key)
+                                if not target_meta.get("image"):
+                                    target_meta["image"] = entry["image"]
+                                    meta[promoted_key] = target_meta
+                                else:
+                                    remove_tag_image_file(entry["image"])
+
                 changed_files = 0
                 for rel_path in list(data.keys()):
                     if rel_path == TAGS_META_KEY:
@@ -1025,22 +1553,26 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                     tlist = data.get(rel_path, [])
                     if not isinstance(tlist, list):
                         continue
-                    filtered = [str(t).strip() for t in tlist if str(t).strip() and str(t).strip() != name]
-                    if len(filtered) != len(tlist):
+                    updated = []
+                    seen = set()
+                    hit = False
+                    for raw_t in tlist:
+                        ts = str(raw_t).strip()
+                        if ts == del_key:
+                            hit = True
+                            continue
+                        mapped = key_map.get(ts, ts)
+                        if mapped != ts:
+                            hit = True
+                        if mapped and mapped.lower() not in seen:
+                            seen.add(mapped.lower())
+                            updated.append(mapped)
+                    if hit:
                         changed_files += 1
-                        if filtered:
-                            data[rel_path] = filtered
+                        if updated:
+                            data[rel_path] = updated
                         else:
                             data.pop(rel_path, None)
-                old_meta = meta.pop(name, None)
-                if isinstance(old_meta, dict) and old_meta.get("image"):
-                    remove_tag_image_file(old_meta["image"])
-                for tk, tv in list(meta.items()):
-                    entry = normalize_tag_meta_entry(tv)
-                    if entry["type"] == "child" and entry["parent"] == name:
-                        entry["type"] = "parent"
-                        entry["parent"] = ""
-                        meta[tk] = entry
                 save_tags_data(data)
                 self._send_json({"ok": True, "changed_files": changed_files, **build_tags_summary()})
             except Exception as exc:
@@ -1050,11 +1582,11 @@ class MyWebHandler(SimpleHTTPRequestHandler):
         if path == "/api/tags/upload-image":
             try:
                 req = self._read_json()
-                tag_name = str(req.get("tag", "")).strip()
+                tag_key = str(req.get("key") or req.get("tag") or "").strip()
                 orig_name = str(req.get("filename", "")).strip()
                 data_url = str(req.get("data_url", "")).strip()
-                if not tag_name or not data_url:
-                    self._send_json({"ok": False, "error": "缺少標籤名稱或圖片資料。"}, status=400)
+                if not tag_key or not data_url:
+                    self._send_json({"ok": False, "error": "缺少標籤鍵值或圖片資料。"}, status=400)
                     return
                 if "," not in data_url or not data_url.startswith("data:image/"):
                     self._send_json({"ok": False, "error": "不支援的圖片格式。"}, status=400)
@@ -1076,20 +1608,18 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                         ext = ".jpg"
 
                 TAG_IMGS_DIR.mkdir(parents=True, exist_ok=True)
-                fname = make_tag_image_filename(tag_name, ext)
-                dest = TAG_IMGS_DIR / fname
-                dest.write_bytes(raw_bytes)
+                fname = make_tag_image_filename(tag_key, ext)
+                (TAG_IMGS_DIR / fname).write_bytes(raw_bytes)
 
                 data = load_tags_data()
                 meta = get_tag_meta(data)
-                prev = meta.get(tag_name)
-                if isinstance(prev, dict) and prev.get("image"):
-                    remove_tag_image_file(prev["image"])
-                cur_entry = normalize_tag_meta_entry(meta.get(tag_name))
+                cur_entry = normalize_tag_meta_entry(meta.get(tag_key), tag_key)
+                if cur_entry.get("image"):
+                    remove_tag_image_file(cur_entry["image"])
                 cur_entry["image"] = fname
-                meta[tag_name] = cur_entry
+                meta[tag_key] = cur_entry
                 save_tags_data(data)
-                self._send_json({"ok": True, "image": fname, **build_tags_summary()})
+                self._send_json({"ok": True, "key": tag_key, "image": fname, **build_tags_summary()})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
@@ -1097,30 +1627,28 @@ class MyWebHandler(SimpleHTTPRequestHandler):
         if path == "/api/tags/set-image-from-album":
             try:
                 req = self._read_json()
-                tag_name = str(req.get("tag", "")).strip()
+                tag_key = str(req.get("key") or req.get("tag") or "").strip()
                 rel_path = str(req.get("path", "")).replace("\\", "/").strip().lstrip("/")
-                if not tag_name or not rel_path:
-                    self._send_json({"ok": False, "error": "缺少標籤名稱或照片路徑。"}, status=400)
+                if not tag_key or not rel_path:
+                    self._send_json({"ok": False, "error": "缺少標籤鍵值或照片路徑。"}, status=400)
                     return
                 src = resolve_safe_media_path(rel_path)
                 if not src or src.suffix.lower() not in IMAGE_EXTS:
                     self._send_json({"ok": False, "error": "只能選擇相簿中的圖片作為標籤封面。"}, status=400)
                     return
                 TAG_IMGS_DIR.mkdir(parents=True, exist_ok=True)
-                fname = make_tag_image_filename(tag_name, src.suffix)
-                dest = TAG_IMGS_DIR / fname
-                shutil.copy2(str(src), str(dest))
+                fname = make_tag_image_filename(tag_key, src.suffix)
+                shutil.copy2(str(src), str(TAG_IMGS_DIR / fname))
 
                 data = load_tags_data()
                 meta = get_tag_meta(data)
-                prev = meta.get(tag_name)
-                if isinstance(prev, dict) and prev.get("image"):
-                    remove_tag_image_file(prev["image"])
-                cur_entry = normalize_tag_meta_entry(meta.get(tag_name))
+                cur_entry = normalize_tag_meta_entry(meta.get(tag_key), tag_key)
+                if cur_entry.get("image"):
+                    remove_tag_image_file(cur_entry["image"])
                 cur_entry["image"] = fname
-                meta[tag_name] = cur_entry
+                meta[tag_key] = cur_entry
                 save_tags_data(data)
-                self._send_json({"ok": True, "image": fname, **build_tags_summary()})
+                self._send_json({"ok": True, "key": tag_key, "image": fname, **build_tags_summary()})
             except Exception as exc:
                 self._send_json({"ok": False, "error": str(exc)}, status=500)
             return
@@ -1128,17 +1656,17 @@ class MyWebHandler(SimpleHTTPRequestHandler):
         if path == "/api/tags/remove-image":
             try:
                 req = self._read_json()
-                tag_name = str(req.get("tag", "")).strip()
-                if not tag_name:
-                    self._send_json({"ok": False, "error": "缺少標籤名稱。"}, status=400)
+                tag_key = str(req.get("key") or req.get("tag") or "").strip()
+                if not tag_key:
+                    self._send_json({"ok": False, "error": "缺少標籤鍵值。"}, status=400)
                     return
                 data = load_tags_data()
                 meta = get_tag_meta(data)
-                prev = meta.get(tag_name)
-                if isinstance(prev, dict) and prev.get("image"):
-                    remove_tag_image_file(prev["image"])
-                    prev.pop("image", None)
-                    meta[tag_name] = prev
+                cur_entry = normalize_tag_meta_entry(meta.get(tag_key), tag_key)
+                if cur_entry.get("image"):
+                    remove_tag_image_file(cur_entry["image"])
+                    cur_entry["image"] = ""
+                    meta[tag_key] = cur_entry
                     save_tags_data(data)
                 self._send_json({"ok": True, **build_tags_summary()})
             except Exception as exc:
@@ -1176,20 +1704,22 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                             existing_lower.add(str(t).strip().lower())
 
                 created_tags = []
-                for ts in clean_tags:
-                    if ts.lower() not in existing_lower:
-                        supplied = new_tag_meta.get(ts)
-                        if isinstance(supplied, dict):
-                            entry = normalize_tag_meta_entry(supplied)
-                            if entry["type"] == "child" and entry["parent"] and entry["parent"] not in meta:
-                                meta[entry["parent"]] = {"type": "parent", "parent": "", "image": ""}
-                        else:
-                            entry = {"type": "parent", "parent": "", "image": ""}
-                        meta[ts] = entry
-                        existing_lower.add(ts.lower())
-                        created_tags.append(ts)
-                    elif ts not in meta:
-                        meta[ts] = {"type": "parent", "parent": "", "image": ""}
+                for tk in clean_tags:
+                    if tk.lower() not in existing_lower:
+                        supplied = new_tag_meta.get(tk)
+                        entry = normalize_tag_meta_entry(supplied, tk)
+                        if entry["type"] == "child" and entry["parent"] and entry["parent"] not in meta:
+                            meta[entry["parent"]] = {
+                                "type": "parent",
+                                "name": entry["parent"],
+                                "parent": "",
+                                "image": "",
+                            }
+                        meta[tk] = entry
+                        existing_lower.add(tk.lower())
+                        created_tags.append({"key": tk, "name": entry["name"], "parent": entry["parent"], "type": entry["type"]})
+                    elif tk not in meta:
+                        meta[tk] = normalize_tag_meta_entry({}, tk)
 
                 if clean_tags:
                     data[rel_path] = clean_tags
@@ -1197,6 +1727,7 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                     data.pop(rel_path, None)
                 save_tags_data(data)
 
+                tag_meta, parent_tags, tag_items = build_tag_meta_payload(meta)
                 all_tags = sorted(
                     set(meta.keys())
                     | {
@@ -1207,11 +1738,6 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                         if str(t).strip()
                     }
                 )
-                tag_meta = {tk: normalize_tag_meta_entry(tv) for tk, tv in meta.items()}
-                parent_tags = sorted(
-                    [k for k, v in tag_meta.items() if v.get("type") == "parent"],
-                    key=lambda s: s.lower(),
-                )
 
                 self._send_json({
                     "ok": True,
@@ -1220,6 +1746,7 @@ class MyWebHandler(SimpleHTTPRequestHandler):
                     "created_tags": created_tags,
                     "all_tags": all_tags,
                     "tag_meta": tag_meta,
+                    "tag_items": tag_items,
                     "parent_tags": parent_tags,
                 })
             except Exception as exc:

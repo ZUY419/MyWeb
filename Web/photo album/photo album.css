@@ -634,3 +634,65 @@
 .lb-tag-cover-btn:hover {
   opacity: 1;
 }
+
+.tag-hover-preview {
+  position: fixed;
+  z-index: 2200;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  width: 196px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+}
+
+.tag-hover-preview.hidden {
+  display: none !important;
+}
+
+.tag-hover-preview img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  display: block;
+}
+
+.tag-hover-preview-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar-pills-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-chip-unused {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.tag-chip-count {
+  margin-left: 4px;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+.tag-filter-hint {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  padding: 2px 4px;
+}

@@ -14,11 +14,14 @@ import argparse
 import json
 import re
 import shutil
+import sqlite3
+from datetime import date, timedelta
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Callable, Optional
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -27,6 +30,142 @@ COOKIE_PATH = CODE_DATA_DIR / "x.com_cookies.txt"
 ARCHIVE_DIR = CODE_DATA_DIR / "twitter_archives"
 ACCOUNTS_JSON_PATH = CODE_DATA_DIR / "twitter_accounts.json"
 OUTPUT_DIR = BASE_DIR / "Data" / "Picture Data" / "Twitter"
+
+
+
+def _normalize_created_date(raw: object) -> str:
+    """將 gallery-dl / X API 的各種帳號建立時間格式統一轉為 YYYY-MM-DD。"""
+    if raw is None or raw == "":
+        return ""
+    if isinstance(raw, (int, float)):
+        try:
+            if raw > 1_000_000_000:
+                return time.strftime("%Y-%m-%d", time.gmtime(float(raw)))
+        except Exception:
+            return ""
+        return ""
+    s = str(raw).strip()
+    if not s:
+        return ""
+    m_iso = re.match(r"^(\d{4}-\d{2}-\d{2})", s)
+    if m_iso:
+        return m_iso.group(1)
+    try:
+        dt = parsedate_to_datetime(s)
+        if dt is not None:
+            return dt.strftime("%Y-%m-%d")
+    except Exception:
+        pass
+    return ""
+
+
+def get_account_created_at(target: str) -> str:
+    """查詢 twitter_accounts.json 內該帳號已記錄的建立日期（YYYY-MM-DD）。"""
+    handle = extract_handle_from_target(target)
+    if not handle or handle == "_misc":
+        return ""
+    for acc in load_accounts():
+        if str(acc.get("handle", "")).lower() == handle.lower():
+            return _normalize_created_date(acc.get("created_at", ""))
+    return ""
+
+
+
+TWITTER_EPOCH_MS = 1288834974657
+
+
+def snowflake_to_date(tweet_id: str) -> str:
+    try:
+        tid = int(tweet_id)
+        if tid < (1 << 22):
+            return ""
+        ts_ms = (tid >> 22) + TWITTER_EPOCH_MS
+        return time.strftime("%Y-%m-%d", time.gmtime(ts_ms / 1000.0))
+    except Exception:
+        return ""
+
+
+def get_archive_date_stats(target: str) -> dict:
+    """從該帳號的獨立 SQLite 資料庫讀取最舊/最新已下載貼文 ID 與日期。"""
+    handle = extract_handle_from_target(target)
+    empty = {
+        "oldest_tweet_id": "",
+        "oldest_date": "",
+        "newest_tweet_id": "",
+        "newest_date": "",
+        "resume_until_date": "",
+        "archive_count": 0,
+    }
+    if not handle or handle == "_misc":
+        return empty
+    db_path = ARCHIVE_DIR / f"{handle.lower()}.sqlite3"
+    if not db_path.exists():
+        return empty
+    try:
+        conn = sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)
+        cur = conn.cursor()
+        cur.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='archive'")
+        if not cur.fetchone():
+            conn.close()
+            return empty
+        cur.execute("SELECT entry FROM archive")
+        rows = cur.fetchall()
+        conn.close()
+    except Exception:
+        return empty
+
+    min_tid = None
+    max_tid = None
+    count = 0
+    for (entry,) in rows:
+        count += 1
+        s = str(entry or "")
+        m = re.search(r"(\d{12,25})", s)
+        if not m:
+            continue
+        tid = int(m.group(1))
+        if min_tid is None or tid < min_tid:
+            min_tid = tid
+        if max_tid is None or tid > max_tid:
+            max_tid = tid
+
+    oldest_id = str(min_tid) if min_tid is not None else ""
+    newest_id = str(max_tid) if max_tid is not None else ""
+    oldest_date = snowflake_to_date(oldest_id) if oldest_id else ""
+    newest_date = snowflake_to_date(newest_id) if newest_id else ""
+    resume_until = ""
+    if oldest_date:
+        try:
+            d = date.fromisoformat(oldest_date)
+            resume_until = (d + timedelta(days=1)).isoformat()
+        except Exception:
+            resume_until = oldest_date
+
+    return {
+        "oldest_tweet_id": oldest_id,
+        "oldest_date": oldest_date,
+        "newest_tweet_id": newest_id,
+        "newest_date": newest_date,
+        "resume_until_date": resume_until,
+        "archive_count": count,
+    }
+
+
+def set_account_reached_oldest(target: str, reached: bool) -> bool:
+    handle = extract_handle_from_target(target)
+    if not handle or handle == "_misc":
+        return False
+    accounts = load_accounts()
+    key = handle.lower()
+    changed = False
+    for acc in accounts:
+        if str(acc.get("handle", "")).lower() == key:
+            acc["reached_oldest"] = bool(reached)
+            changed = True
+            break
+    if changed:
+        save_accounts(accounts)
+    return changed
 
 
 def find_gallery_dl() -> Optional[str]:
@@ -90,6 +229,7 @@ def merge_accounts(new_items: list, source: str = "手動新增") -> dict:
             display_name = ""
             avatar = ""
             banner = ""
+            created_at = ""
 
         handle = handle_raw.strip().lstrip("@").strip("/")
         if not handle or not re.match(r"^[A-Za-z0-9_]{1,50}$", handle):
@@ -107,6 +247,9 @@ def merge_accounts(new_items: list, source: str = "手動新增") -> dict:
             if banner and cur.get("banner") != banner:
                 cur["banner"] = banner
                 changed = True
+            if created_at and cur.get("created_at") != created_at:
+                cur["created_at"] = created_at
+                changed = True
             if changed:
                 updated += 1
             continue
@@ -116,6 +259,7 @@ def merge_accounts(new_items: list, source: str = "手動新增") -> dict:
             "display_name": display_name,
             "avatar": avatar,
             "banner": banner,
+            "created_at": created_at,
             "source": source,
             "added_at": now,
         }
@@ -225,6 +369,7 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
         dn = display_name.strip() if isinstance(display_name, str) else ""
         av = _upgrade_avatar_url(avatar) if isinstance(avatar, str) else ""
         bn = banner.strip() if isinstance(banner, str) else ""
+        ca = _normalize_created_date(created_at)
 
         if key not in profiles:
             profiles[key] = {
@@ -232,6 +377,7 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
                 "display_name": dn,
                 "avatar": av,
                 "banner": bn,
+                "created_at": ca,
             }
         else:
             cur = profiles[key]
@@ -241,8 +387,10 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
                 cur["avatar"] = av
             if bn and not cur["banner"]:
                 cur["banner"] = bn
+            if ca and not cur.get("created_at"):
+                cur["created_at"] = ca
 
-    def pull_profile_fields(obj: dict) -> tuple[str, str, str]:
+    def pull_profile_fields(obj: dict) -> tuple[str, str, str, str]:
         core = obj.get("core") if isinstance(obj.get("core"), dict) else {}
         legacy = obj.get("legacy") if isinstance(obj.get("legacy"), dict) else {}
         av_obj = obj.get("avatar") if isinstance(obj.get("avatar"), dict) else {}
@@ -271,10 +419,18 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
             or legacy.get("profile_banner")
             or ""
         )
+        ca = (
+            obj.get("date")
+            or obj.get("created_at")
+            or core.get("created_at")
+            or legacy.get("created_at")
+            or ""
+        )
         return (
             dn if isinstance(dn, str) else "",
             av if isinstance(av, str) else "",
             bn if isinstance(bn, str) else "",
+            _normalize_created_date(ca),
         )
 
     def walk(obj: object) -> None:
@@ -287,8 +443,8 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
                 sn = core.get("screen_name") or legacy.get("screen_name")
 
             if isinstance(sn, str):
-                dn, av, bn = pull_profile_fields(obj)
-                upsert(sn, dn, av, bn)
+                dn, av, bn, ca = pull_profile_fields(obj)
+                upsert(sn, dn, av, bn, ca)
 
             # 2) author / user 子物件
             for sub_key in ("author", "user"):
@@ -300,8 +456,8 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
                     if not isinstance(sub_sn, str):
                         sub_sn = sub_core.get("screen_name") or sub_legacy.get("screen_name")
                     if isinstance(sub_sn, str):
-                        dn, av, bn = pull_profile_fields(sub)
-                        upsert(sub_sn, dn, av, bn)
+                        dn, av, bn, ca = pull_profile_fields(sub)
+                        upsert(sub_sn, dn, av, bn, ca)
                     elif isinstance(sub.get("name"), str):
                         fallback_handles.append(sub["name"])
 
@@ -504,11 +660,15 @@ def build_command(
     date_from: str = "",
     date_to: str = "",
     sleep_enabled: bool = True,
+    abort_after: int = 0,
 ) -> list[str]:
     gd = find_gallery_dl()
     if not gd:
         raise RuntimeError("找不到 gallery-dl，請先執行：pip install -U gallery-dl")
 
+    created_at = get_account_created_at(target)
+    if created_at and date_from and date_from < created_at:
+        date_from = created_at
     url = normalize_target(target, date_from=date_from, date_to=date_to)
 
     CODE_DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -528,7 +688,10 @@ def build_command(
         cmd.extend(["--cookies", str(COOKIE_PATH)])
 
     if sleep_enabled:
-        cmd.extend(["--sleep", "0.2-0.5", "--sleep-request", "1.5-3.0"])
+        cmd.extend(["--sleep", "0.8-1.5", "--sleep-request", "3.0-5.0"])
+
+    if abort_after and abort_after > 0:
+        cmd.extend(["--abort", str(int(abort_after))])
 
     cmd.append(url)
     return cmd
@@ -539,6 +702,7 @@ def run_download(
     date_from: str = "",
     date_to: str = "",
     sleep_enabled: bool = True,
+    abort_after: int = 0,
     on_log: Optional[Callable[[str], None]] = None,
     on_process: Optional[Callable[[subprocess.Popen], None]] = None,
 ) -> int:
@@ -553,6 +717,7 @@ def run_download(
         date_from=date_from,
         date_to=date_to,
         sleep_enabled=sleep_enabled,
+        abort_after=abort_after,
     )
     emit(f"[執行] {' '.join(cmd)}")
 

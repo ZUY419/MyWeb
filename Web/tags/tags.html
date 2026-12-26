@@ -26,7 +26,7 @@
     <div class="tags-head">
       <div>
         <h1>標籤管理</h1>
-        <p>管理 <code id="tagsFileText" class="inline-path">Data/Tags/tags.json</code> 與封面資料夾 <code id="tagImgsDirText" class="inline-path">Data/Tags/tag imgs/</code>，支援封面照片、新增、改名合併與刪除。</p>
+        <p>管理 <code id="tagsFileText" class="inline-path">Data/Tags/tags.json</code> 與封面資料夾 <code id="tagImgsDirText" class="inline-path">Data/Tags/tag imgs/</code>，依父標籤分區收合管理。</p>
       </div>
       <div class="tags-head-actions">
         <span id="tagsCountBadge" class="badge badge-blue">0 個標籤</span>
@@ -35,19 +35,18 @@
     </div>
 
     <section class="tags-toolbar">
-      <form id="addTagForm" class="add-tag-form">
-        <input id="newTagInput" type="text" placeholder="輸入新標籤名稱（例如：原神、芙寧娜、桌布）..." autocomplete="off" required />
-        <button type="submit" class="btn btn-primary">新增標籤</button>
-      </form>
-      <input id="tagSearchInput" type="search" placeholder="搜尋標籤..." autocomplete="off" />
+      <input id="tagQueryInput" class="tags-unified-input" type="search" placeholder="搜尋標籤／英文別名，或直接輸入名稱點「新增標籤」..." autocomplete="off" />
+      <div class="tags-toolbar-actions">
+        <button id="addTagBtn" type="button" class="btn btn-primary">＋ 新增標籤</button>
+        <button id="toggleAllGroupsBtn" type="button" class="btn">全部收合</button>
+        <button id="importTagsBtn" type="button" class="btn">匯入 JSON</button>
+      </div>
     </section>
 
-    <section id="tagsGrid" class="tags-grid">
+    <section id="tagsGroups" class="tags-groups">
       <div class="tags-empty">載入標籤中...</div>
     </section>
   </main>
-
-  <input id="tagCoverFileInput" type="file" accept="image/*" hidden />
 
   <footer class="footer">
     <div class="container footer-inner">

@@ -438,6 +438,12 @@
           nameInput.focus();
           return;
         }
+        if (name.includes("/")) {
+          errorText.textContent = "標籤名稱請勿包含斜線「/」。";
+          errorText.style.display = "block";
+          nameInput.focus();
+          return;
+        }
         let parent = "";
         if (selectedType === "child") {
           parent = parentSelect.value === "__new__" ? newParentInput.value.trim() : parentSelect.value;
@@ -628,6 +634,67 @@
     });
   }
 
+
+  function modalChooseTag(name, matches) {
+    return new Promise((resolve) => {
+      const { overlay, body, actions } = createModalShell(`找到多個名為「${name}」的標籤`);
+      const p = document.createElement("div");
+      p.textContent = "請選擇要套用的角色標籤，或在其他父標籤下建立同名新標籤：";
+      body.appendChild(p);
+
+      let done = false;
+      const finish = (val) => {
+        if (done) return;
+        done = true;
+        document.removeEventListener("keydown", onKey);
+        overlay.remove();
+        resolve(val);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(null);
+        }
+      };
+
+      const list = document.createElement("div");
+      list.style.display = "flex";
+      list.style.flexDirection = "column";
+      list.style.gap = "8px";
+      matches.forEach((m) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.style.justifyContent = "flex-start";
+        btn.style.textAlign = "left";
+        btn.textContent = m.parent ? `↳ ${m.name}（屬於「${m.parent}」）` : `📁 ${m.name}（父標籤）`;
+        btn.addEventListener("click", () => finish({ action: "use", key: m.key }));
+        list.appendChild(btn);
+      });
+
+      const createBtn = document.createElement("button");
+      createBtn.type = "button";
+      createBtn.className = "btn btn-primary";
+      createBtn.textContent = `＋ 建立另一個名為「${name}」的標籤`;
+      createBtn.addEventListener("click", () => finish({ action: "create" }));
+      list.appendChild(createBtn);
+
+      body.appendChild(list);
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "取消";
+      cancelBtn.addEventListener("click", () => finish(null));
+      actions.appendChild(cancelBtn);
+
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) finish(null);
+      });
+      document.addEventListener("keydown", onKey);
+    });
+  }
+
   window.MyWeb = {
     PRESETS,
     DEFAULT_CONFIG,
@@ -640,6 +707,7 @@
     modalPrompt,
     modalCreateTag,
     modalUploadImage,
+    modalChooseTag,
   };
 
   // 頁面載入立即套用主題，避免閃爍

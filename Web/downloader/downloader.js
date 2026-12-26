@@ -40,6 +40,10 @@
     const pElapsed = document.getElementById("pElapsed");
     const pSpeed = document.getElementById("pSpeed");
     const pPostDate = document.getElementById("pPostDate");
+    const rlLastTime = document.getElementById("rlLastTime");
+    const rlCountdown = document.getElementById("rlCountdown");
+    const rlEstimate = document.getElementById("rlEstimate");
+    let rlCooldownUntilMs = 0;
 
     // 帳號清單相關元素
     const accountCountBadge = document.getElementById("accountCountBadge");
@@ -82,16 +86,17 @@
       el.textContent = text;
     }
 
-    async function startDownload(target) {
+    async function startDownload(target, forceAuto = false) {
       const clean = (target || "").trim();
       if (!clean) return;
 
-      const isRange = document.querySelector('input[name="dlMode"]:checked')?.value === "range";
+      const isRange = !forceAuto && document.querySelector('input[name="dlMode"]:checked')?.value === "range";
       const payload = {
         target: clean,
-        date_from: isRange ? dateFrom.value : "",
-        date_to: isRange ? dateTo.value : "",
-        sleep_enabled: sleepEnabled.checked,
+        date_from: isRange ? (dateFrom ? dateFrom.value : "") : "",
+        date_to: isRange ? (dateTo ? dateTo.value : "") : "",
+        sleep_enabled: sleepEnabled ? sleepEnabled.checked : true,
+        mode: "auto",
       };
 
       try {
@@ -121,6 +126,47 @@
       const pad = (n) => String(n).padStart(2, "0");
       return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
     }
+
+
+    function formatCountdown(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    }
+
+    function renderCountdownTick() {
+      if (!rlCountdown) return;
+      if (rlCooldownUntilMs > Date.now()) {
+        const remSec = Math.ceil((rlCooldownUntilMs - Date.now()) / 1000);
+        rlCountdown.textContent = `剩餘 ${formatCountdown(remSec)}`;
+        rlCountdown.className = "rl-cooling";
+      } else {
+        rlCountdown.textContent = "✅ 可安全下載";
+        rlCountdown.className = "rl-ready";
+      }
+    }
+
+    function updateRateLimitPanel(rl) {
+      if (!rl || typeof rl !== "object") return;
+      if (rlLastTime) {
+        rlLastTime.textContent = rl.last_429_text
+          ? `${rl.last_429_text}（累計 ${rl.total_429_count || 0} 次）`
+          : "尚無紀錄";
+      }
+      const rem = Number(rl.cooldown_remaining_sec || 0);
+      rlCooldownUntilMs = rem > 0 ? (Date.now() + rem * 1000) : 0;
+      renderCountdownTick();
+      if (rlEstimate) {
+        const used = Number(rl.window_api_est || 0);
+        const limit = Number(rl.estimated_limit || 50);
+        const samples = Number(rl.sample_count || 0);
+        const left = Math.max(0, limit - used);
+        rlEstimate.textContent = `約 ${used} / ${limit} 次（剩約 ${left} 次${samples > 0 ? ` · ${samples} 筆實測` : " · 預設估算"}）`;
+      }
+    }
+
+    setInterval(renderCountdownTick, 1000);
 
     function updateProgressPanel(job) {
       const p = job.progress || {};
@@ -230,6 +276,9 @@
         isJobRunning = Boolean(job.running);
         activeHandle = String(job.active_handle || "").trim().toLowerCase();
 
+        if (data.rate_limit) {
+          updateRateLimitPanel(data.rate_limit);
+        }
         updateProgressPanel(job);
         startBtn.disabled = isJobRunning;
         cancelBtn.disabled = !isJobRunning;
@@ -398,14 +447,34 @@
 
         profile.appendChild(identity);
 
+        const arch = item.archive_stats || {};
+        const reachedOldest = Boolean(item.reached_oldest);
+        const oldestDate = String(arch.oldest_date || "").trim();
+        const newestDate = String(arch.newest_date || "").trim();
+        const resumeUntil = String(arch.resume_until_date || "").trim();
+
         const src = document.createElement("div");
         src.className = "account-source";
+        const createdText = String(item.created_at || "").trim();
+        const rangeParts = [];
+        if (oldestDate || newestDate) {
+          rangeParts.push(`已抓：${oldestDate || "?"} ~ ${newestDate || "?"}`);
+        }
+        if (createdText) {
+          rangeParts.push(`建立：${createdText}`);
+        }
+        const suffix = rangeParts.length ? ` · ${rangeParts.join(" · ")}` : "";
+
         if (isDownloading) {
-          src.innerHTML = '<span class="account-dl-badge"><span class="account-dl-dot"></span>正在下載中</span>';
-        } else if (item.last_downloaded_text) {
-          src.textContent = `上次下載：${item.last_downloaded_text}`;
+          src.innerHTML = `<span class="account-dl-badge"><span class="account-dl-dot"></span>正在下載中</span>${suffix}`;
+        } else if (reachedOldest) {
+          src.textContent = `✅ 已抓完最舊（更新模式）${suffix}`;
+        } else if (oldestDate) {
+          src.textContent = `⏳ 補抓舊圖（接續 ${resumeUntil || oldestDate}）${suffix}`;
+        } else if (createdText) {
+          src.textContent = `待補抓舊圖 · 建立於：${createdText}`;
         } else {
-          src.textContent = item.source ? `來源：${item.source}` : "";
+          src.textContent = item.source ? `來源：${item.source}` : "待開始補抓";
         }
 
         const actions = document.createElement("div");
@@ -417,6 +486,17 @@
         fillBtn.textContent = "填入";
         fillBtn.addEventListener("click", () => {
           targetInput.value = `@${handle}`;
+          if (dateFrom) dateFrom.value = "";
+          if (dateTo) dateTo.value = (!reachedOldest && resumeUntil) ? resumeUntil : "";
+          const rangeRadio = document.querySelector('input[name="dlMode"][value="range"]');
+          const allRadio = document.querySelector('input[name="dlMode"][value="all"]');
+          if (!reachedOldest && resumeUntil && rangeRadio) {
+            rangeRadio.checked = true;
+            if (dateRangeFields) dateRangeFields.classList.remove("hidden");
+          } else if (allRadio) {
+            allRadio.checked = true;
+            if (dateRangeFields) dateRangeFields.classList.add("hidden");
+          }
           window.scrollTo({ top: 0, behavior: "smooth" });
           targetInput.focus();
         });
@@ -424,11 +504,19 @@
         const dlBtn = document.createElement("button");
         dlBtn.type = "button";
         dlBtn.className = "btn btn-primary";
-        dlBtn.textContent = isDownloading ? "下載中..." : "下載";
+        if (isDownloading) {
+          dlBtn.textContent = "下載中...";
+        } else if (reachedOldest) {
+          dlBtn.textContent = "更新最新";
+        } else if (oldestDate) {
+          dlBtn.textContent = "接續舊圖";
+        } else {
+          dlBtn.textContent = "開始抓圖";
+        }
         dlBtn.disabled = isDownloading;
         dlBtn.addEventListener("click", () => {
           targetInput.value = `@${handle}`;
-          startDownload(`@${handle}`);
+          startDownload(`@${handle}`, true);
         });
 
         actions.appendChild(fillBtn);
