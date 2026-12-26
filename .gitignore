@@ -1,2 +1,41 @@
+# 模型與大型權重檔
 models/
 *.onnx
+
+# Python 快取與虛擬環境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# 本機媒體檔案與下載資料（避免誤傳至 GitHub）
+Data/twitter_media/
+Data/twitter_archives/
+Data/download_history.json
+Data/twitter_date_progress.json
+Data/ai_lab_state.json
+Data/tags.json
+Data/ai_discarded.json
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+
+# 保留自訂 WD14 中文別名對照表（若不想公開可註解掉下一行）
+!Data/wd14_aliases.json
+
+# 敏感資訊與 Cookie
+cookies.txt
+*cookie*.txt
+.env
+.env.*
+
+# 壓縮備份、暫存與系統檔
+*.zip
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+desktop.ini
