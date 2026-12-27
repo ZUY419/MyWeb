@@ -224,6 +224,7 @@ def merge_accounts(new_items: list, source: str = "手動新增") -> dict:
             display_name = str(raw.get("display_name") or "").strip()
             avatar = str(raw.get("avatar") or "").strip()
             banner = str(raw.get("banner") or "").strip()
+            created_at = _normalize_created_date(raw.get("created_at") or "")
         else:
             handle_raw = str(raw)
             display_name = ""
@@ -359,7 +360,7 @@ def _extract_profiles_from_json_text(raw_out: str, on_diag: Optional[Callable[[s
     profiles: dict[str, dict] = {}
     fallback_handles: list[str] = []
 
-    def upsert(handle: object, display_name: object = "", avatar: object = "", banner: object = "") -> None:
+    def upsert(handle: object, display_name: object = "", avatar: object = "", banner: object = "", created_at: object = "") -> None:
         if not isinstance(handle, str):
             return
         h = handle.strip().lstrip("@")
@@ -598,6 +599,192 @@ def import_accounts_from_list(
     return result
 
 
+
+LIST_CHECK_STATE_FILE = CODE_DATA_DIR / "twitter_list_check.json"
+
+
+def _infer_saved_list_url() -> str:
+    state = load_list_check_state()
+    if state.get("list_url"):
+        return str(state["list_url"])
+    for acc in load_accounts():
+        src = str(acc.get("source") or "")
+        m = re.search(r"追蹤清單\s*#(\d+)", src)
+        if m:
+            return f"https://x.com/i/lists/{m.group(1)}"
+    return ""
+
+
+def load_list_check_state() -> dict:
+    if not LIST_CHECK_STATE_FILE.exists():
+        return {"list_url": "", "checked_at": "", "scanned_posts": 0, "updated_count": 0, "by_handle": {}}
+    try:
+        raw = json.loads(LIST_CHECK_STATE_FILE.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            raw.setdefault("by_handle", {})
+            return raw
+    except Exception:
+        pass
+    return {"list_url": "", "checked_at": "", "scanned_posts": 0, "updated_count": 0, "by_handle": {}}
+
+
+def save_list_check_state(state: dict) -> None:
+    CODE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    LIST_CHECK_STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _extract_list_media_tweets(raw_out: str) -> tuple[int, dict[str, set[int]]]:
+    """從 gallery-dl --dump-json 清單時間軸輸出中，找出每個帳號有媒體的 tweet_id 集合。"""
+    seen_tweets: set[int] = set()
+    media_by_handle: dict[str, set[int]] = {}
+
+    def walk(obj: object) -> None:
+        if isinstance(obj, list):
+            # gallery-dl --dump-json 常見格式: [2, info_dict] 或 [3, url, info_dict]
+            if len(obj) >= 2 and isinstance(obj[0], int):
+                info = obj[-1] if isinstance(obj[-1], dict) else (obj[1] if isinstance(obj[1], dict) else None)
+                if info:
+                    tid_raw = info.get("tweet_id") or info.get("id")
+                    if tid_raw and str(tid_raw).isdigit():
+                        tid = int(tid_raw)
+                        seen_tweets.add(tid)
+                        if obj[0] == 3 or info.get("extension") or info.get("filename"):
+                            author = info.get("author") if isinstance(info.get("author"), dict) else {}
+                            user = info.get("user") if isinstance(info.get("user"), dict) else {}
+                            handle = (
+                                author.get("name")
+                                or author.get("screen_name")
+                                or user.get("screen_name")
+                                or user.get("name")
+                                or info.get("screen_name")
+                                or ""
+                            )
+                            hk = str(handle).strip().lstrip("@").lower()
+                            if hk and re.match(r"^[a-z0-9_]{1,50}$", hk):
+                                media_by_handle.setdefault(hk, set()).add(tid)
+            for item in obj:
+                if isinstance(item, (dict, list)):
+                    walk(item)
+        elif isinstance(obj, dict):
+            tid_raw = obj.get("tweet_id")
+            if tid_raw and str(tid_raw).isdigit():
+                tid = int(tid_raw)
+                seen_tweets.add(tid)
+                if obj.get("extension") or obj.get("filename"):
+                    author = obj.get("author") if isinstance(obj.get("author"), dict) else {}
+                    user = obj.get("user") if isinstance(obj.get("user"), dict) else {}
+                    handle = (
+                        author.get("name")
+                        or author.get("screen_name")
+                        or user.get("screen_name")
+                        or user.get("name")
+                        or ""
+                    )
+                    hk = str(handle).strip().lstrip("@").lower()
+                    if hk and re.match(r"^[a-z0-9_]{1,50}$", hk):
+                        media_by_handle.setdefault(hk, set()).add(tid)
+            for v in obj.values():
+                if isinstance(v, (dict, list)):
+                    walk(v)
+
+    text = (raw_out or "").strip()
+    if not text:
+        return 0, {}
+    try:
+        walk(json.loads(text))
+    except Exception:
+        for line in text.splitlines():
+            s = line.strip()
+            if not s or s[0] not in "[{":
+                continue
+            try:
+                walk(json.loads(s))
+            except Exception:
+                continue
+    return len(seen_tweets), media_by_handle
+
+
+def check_list_updates(
+    list_input: str = "",
+    max_items: int = 150,
+    on_log: Optional[Callable[[str], None]] = None,
+) -> dict:
+    """
+    使用 X 追蹤清單時間軸 (x.com/i/lists/<id>) 作為低 API 消耗雷達，
+    僅檢查並標記哪些帳號有比本機 .sqlite3 更新的媒體貼文（不會自動下載）。
+    """
+    def emit(msg: str) -> None:
+        if on_log:
+            on_log(msg)
+
+    gd = find_gallery_dl()
+    if not gd:
+        raise RuntimeError("找不到 gallery-dl，請先執行：pip install -U gallery-dl")
+
+    raw_list = (list_input or "").strip() or _infer_saved_list_url()
+    if not raw_list:
+        raise RuntimeError("尚未設定 Twitter 追蹤清單網址，請先貼上 List 網址。")
+
+    list_id, members_url = normalize_list_url(raw_list)
+    timeline_url = f"https://x.com/i/lists/{list_id}" if list_id else members_url.removesuffix("/members")
+    cookie_args = ["--cookies", str(COOKIE_PATH)] if COOKIE_PATH.exists() else []
+    cmd = [gd, "--dump-json", "--range", f"1-{max(20, min(300, int(max_items)))}", *cookie_args, timeline_url]
+    creationflags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
+    emit(f"[清單檢查] 掃描時間軸前 {max_items} 則（不會自動下載）：{timeline_url}")
+    proc = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        creationflags=creationflags,
+    )
+    stderr_text = (proc.stderr or "").strip()
+    if stderr_text:
+        for line in stderr_text.splitlines()[-4:]:
+            emit(f"[gallery-dl] {line}")
+
+    scanned_posts, media_by_handle = _extract_list_media_tweets(proc.stdout or "")
+    checked_at = time.strftime("%Y-%m-%d %H:%M")
+
+    accounts = load_accounts()
+    by_handle: dict[str, dict] = {}
+    updated_count = 0
+
+    for acc in accounts:
+        h = str(acc.get("handle") or "").strip()
+        hk = h.lower()
+        if not hk:
+            continue
+        arch = get_archive_date_stats(h)
+        local_newest = int(arch["newest_tweet_id"]) if str(arch.get("newest_tweet_id", "")).isdigit() else 0
+        seen_tids = media_by_handle.get(hk, set())
+        newer = sorted([tid for tid in seen_tids if tid > local_newest], reverse=True)
+        has_update = len(newer) > 0
+        if has_update:
+            updated_count += 1
+        by_handle[hk] = {
+            "has_update": has_update,
+            "new_count": len(newer),
+            "latest_tweet_id": str(newer[0]) if newer else "",
+            "latest_date": snowflake_to_date(str(newer[0])) if newer else "",
+            "checked_at": checked_at,
+        }
+
+    state = {
+        "list_url": timeline_url,
+        "checked_at": checked_at,
+        "scanned_posts": scanned_posts,
+        "updated_count": updated_count,
+        "by_handle": by_handle,
+    }
+    save_list_check_state(state)
+    emit(f"[清單檢查完成] 共掃描 {scanned_posts} 則貼文，發現 {updated_count} 個帳號有新媒體貼文可下載。")
+    return state
+
+
 def normalize_target(target: str, date_from: str = "", date_to: str = "") -> str:
     """將 @帳號 / 帳號 / 貼文網址 轉為 gallery-dl 可接受的網址。"""
     raw = (target or "").strip()
@@ -688,7 +875,7 @@ def build_command(
         cmd.extend(["--cookies", str(COOKIE_PATH)])
 
     if sleep_enabled:
-        cmd.extend(["--sleep", "0.8-1.5", "--sleep-request", "3.0-5.0"])
+        cmd.extend(["--sleep", "2.0-4.0", "--sleep-request", "6.0-10.0", "--sleep-429", "120"])
 
     if abort_after and abort_after > 0:
         cmd.extend(["--abort", str(int(abort_after))])

@@ -111,15 +111,29 @@
           <label class="lb-section-title" for="lbTagInput">標籤編輯</label>
           <div id="lbTagsList" class="lb-tags-list"></div>
           <form id="lbTagForm" class="lb-tag-form">
-            <input id="lbTagInput" type="text" list="lbTagSuggestions" placeholder="輸入標籤後按 Enter（新標籤自動建立）..." autocomplete="off" />
-            <datalist id="lbTagSuggestions"></datalist>
+            <input id="lbTagInput" type="text" placeholder="標籤或別名（空白時 ←/→ 換張，Shift+Enter 貼並換張）" autocomplete="off" />
             <button type="submit" class="btn btn-primary">新增</button>
           </form>
+          <div id="lbTagDropdown" class="lb-tag-dropdown hidden" role="listbox" aria-label="標籤建議"></div>
+          <div id="lbQuickTagsWrap" class="lb-quick-tags-wrap hidden">
+            <div class="lb-quick-tags-title">此資料夾常用標籤</div>
+            <div id="lbQuickTags" class="lb-quick-tags"></div>
+          </div>
+
         </div>
 
-        <div class="lb-actions">
+        <div class="lb-bottom-dock">
+          <div class="lb-bottom-row">
+            <label id="lbAiExcludeRow" class="lb-ai-exclude-row hidden">
+              <input id="lbAiExcludeCheck" type="checkbox" />
+              <span>排除 AI 訓練</span>
+            </label>
+            <a id="lbOpenTweet" class="btn btn-sm lb-tweet-btn hidden" href="#" target="_blank" rel="noopener noreferrer">前往貼文 ↗</a>
+          </div>
+          <div class="lb-actions">
           <a id="lbDownload" class="btn" href="#" download>下載原檔</a>
           <button id="lbDelete" type="button" class="btn btn-danger">移至垃圾桶</button>
+          </div>
         </div>
       </aside>
     </div>

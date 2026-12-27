@@ -62,12 +62,44 @@ def load_records(
     tags_file: Path,
     picture_dir: Path,
     min_samples: int,
+    excluded_file: Path | None = None,
+    single_char_only: bool = True,
 ) -> Tuple[List[Tuple[Path, List[str]]], List[str]]:
-    if not tags_file.exists():
-        raise SystemExit(f"找不到標籤檔案：{tags_file}")
-    raw = json.loads(tags_file.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        raise SystemExit("tags.json 格式錯誤，應為 JSON 物件。")
+    photo_tags_file = tags_file.parent / "photo_tags.json"
+    raw: dict = {}
+    if photo_tags_file.exists():
+        p_raw = json.loads(photo_tags_file.read_text(encoding="utf-8"))
+        if isinstance(p_raw, dict):
+            raw.update(p_raw)
+        if tags_file.exists():
+            t_raw = json.loads(tags_file.read_text(encoding="utf-8"))
+            if isinstance(t_raw, dict):
+                raw[TAGS_META_KEY] = t_raw.get(TAGS_META_KEY, t_raw) if TAGS_META_KEY in t_raw else t_raw
+    else:
+        if not tags_file.exists():
+            raise SystemExit(f"找不到標籤檔案：{tags_file}")
+        raw = json.loads(tags_file.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise SystemExit("tags.json 格式錯誤，應為 JSON 物件。")
+
+    excluded_set: set[str] = set()
+    if excluded_file and excluded_file.exists():
+        try:
+            ex_raw = json.loads(excluded_file.read_text(encoding="utf-8"))
+            if isinstance(ex_raw, list):
+                excluded_set = {str(x).strip() for x in ex_raw if str(x).strip()}
+        except Exception:
+            pass
+
+    meta = raw.get(TAGS_META_KEY, {}) if isinstance(raw.get(TAGS_META_KEY), dict) else {}
+
+    def is_char_tag(tk: str) -> bool:
+        info = meta.get(tk) if isinstance(meta.get(tk), dict) else {}
+        t_type = str(info.get("type", "child" if "/" in tk else "parent")).lower()
+        parent = str(info.get("parent", tk.split("/", 1)[0] if "/" in tk else ""))
+        if t_type == "parent" or tk == "屬性標籤" or parent == "屬性標籤" or tk.startswith("屬性標籤/"):
+            return False
+        return True
 
     tag_counts: Counter[str] = Counter()
     valid_items: List[Tuple[Path, str, List[str]]] = []
@@ -75,11 +107,15 @@ def load_records(
     for rel_path, tlist in raw.items():
         if rel_path == TAGS_META_KEY or not isinstance(tlist, list):
             continue
+        if rel_path in excluded_set:
+            continue
         img_path = picture_dir / Path(rel_path.replace("\\", "/"))
         if not img_path.exists() or img_path.suffix.lower() not in IMAGE_EXTS:
             continue
-        clean_tags = sorted({str(t).strip() for t in tlist if str(t).strip()})
+        clean_tags = sorted({str(t).strip() for t in tlist if str(t).strip() and is_char_tag(str(t).strip())})
         if not clean_tags:
+            continue
+        if single_char_only and len(clean_tags) != 1:
             continue
         valid_items.append((img_path, rel_path, clean_tags))
         for t in clean_tags:
@@ -214,7 +250,7 @@ def main() -> None:
     print(f"[裝置] {device}")
     print(f"[模型] {args.model} (img_size={args.img_size})")
 
-    records, classes = load_records(args.tags_file, args.picture_dir, args.min_samples)
+    records, classes = load_records(args.tags_file, args.picture_dir, args.min_samples, excluded_file=args.out_dir / "excluded.json", single_char_only=True)
     train_recs, val_recs = grouped_split(records, args.picture_dir, args.val_ratio, args.seed)
     class_to_idx = {c: i for i, c in enumerate(classes)}
 

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>垃圾桶 · MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="trash.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-wrap">
+        <a href="../index/index.html" class="back-link">← 返回首頁</a>
+        <div class="brand">
+          <span class="brand-icon">🗑️</span>
+          <h1>垃圾桶</h1>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="statCount" class="badge">0 個檔案</span>
+        <span id="statSize" class="badge">0 B</span>
+        <button id="refreshBtn" type="button" class="btn btn-sm">重新整理</button>
+        <button id="emptyBtn" type="button" class="btn btn-sm btn-danger" disabled>清空垃圾桶</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div class="trash-toolbar">
+      <input id="searchInput" type="search" class="search-input" placeholder="搜尋檔名、帳號或資料夾..." />
+      <div class="type-pills" role="group" aria-label="檔案類型篩選">
+        <button type="button" class="pill active" data-type="all">全部</button>
+        <button type="button" class="pill" data-type="image">圖片</button>
+        <button type="button" class="pill" data-type="video">影片</button>
+      </div>
+      <div class="bulk-actions">
+        <button id="selectAllBtn" type="button" class="btn btn-sm">全選目前</button>
+        <button id="clearSelBtn" type="button" class="btn btn-sm" disabled>取消選取</button>
+        <button id="restoreSelBtn" type="button" class="btn btn-sm btn-primary" disabled>還原選取 (<span id="selCountRestore">0</span>)</button>
+        <button id="deleteSelBtn" type="button" class="btn btn-sm btn-danger" disabled>徹底刪除 (<span id="selCountDelete">0</span>)</button>
+      </div>
+    </div>
+
+    <div id="trashDirHint" class="trash-dir-hint">
+      暫存目錄：<code class="inline-path" id="trashDirText">Data/Picture Data/_Trash</code>
+    </div>
+
+    <div id="loadingState" class="empty-state hidden">正在讀取垃圾桶...</div>
+    <div id="emptyState" class="empty-state hidden">
+      <div class="empty-icon">✨</div>
+      <p>垃圾桶目前是空的</p>
+    </div>
+
+    <div id="trashGrid" class="trash-grid"></div>
+  </main>
+
+  <!-- 預覽 Modal -->
+  <div id="previewModal" class="trash-modal hidden" role="dialog" aria-modal="true" aria-label="預覽檔案">
+    <div class="trash-modal-backdrop" id="previewBackdrop"></div>
+    <div class="trash-preview-panel">
+      <div class="trash-preview-head">
+        <div class="trash-preview-title">
+          <div id="previewName" class="preview-name"></div>
+          <div id="previewMeta" class="preview-meta"></div>
+        </div>
+        <button id="previewClose" type="button" class="icon-btn" aria-label="關閉">✕</button>
+      </div>
+      <div id="previewMediaWrap" class="trash-preview-media"></div>
+      <div class="trash-preview-actions">
+        <button id="previewRestoreBtn" type="button" class="btn btn-primary">還原此檔案</button>
+        <button id="previewDeleteBtn" type="button" class="btn btn-danger">徹底刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認 Modal -->
+  <div id="confirmModal" class="trash-modal hidden" role="dialog" aria-modal="true" aria-label="確認操作">
+    <div class="trash-modal-backdrop" id="confirmBackdrop"></div>
+    <div class="trash-confirm-panel">
+      <h3 id="confirmTitle">確認操作</h3>
+      <p id="confirmMessage"></p>
+      <div class="trash-confirm-actions">
+        <button id="confirmCancelBtn" type="button" class="btn">取消</button>
+        <button id="confirmOkBtn" type="button" class="btn btn-danger">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb 垃圾桶</span>
+      <span><code class="inline-path">Code/Web/trash/</code> · 還原會移回原本的媒體與帳號資料夾</span>
+    </div>
+  </footer>
+
+  <script src="../common.js"></script>
+  <script src="trash.js"></script>
+</body>
+</html>

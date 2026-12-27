@@ -695,7 +695,294 @@
     });
   }
 
+  function modalCropImage(opts = {}) {
+    const imgSrc = opts.imgSrc || "";
+    const label = opts.label || "封面";
+    const filenameHint = opts.filenameHint || "cover.png";
+    const aspectRatio = Number(opts.aspectRatio) > 0 ? Number(opts.aspectRatio) : (16 / 10);
+    const ratioLabel = opts.ratioLabel || "16:10";
+
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "mw-modal-overlay";
+      const modal = document.createElement("div");
+      modal.className = "mw-modal";
+      modal.style.width = "min(680px, 100%)";
+
+      const title = document.createElement("h3");
+      title.className = "mw-modal-title";
+      title.textContent = `裁切「${label}」封面（鎖定 ${ratioLabel} 顯示區）`;
+
+      const hint = document.createElement("div");
+      hint.style.fontSize = "0.8rem";
+      hint.style.color = "var(--text-muted)";
+      hint.textContent = `框框已鎖定為實際顯示區域比例 ${ratioLabel}。拖曳框內可移動位置，拖曳四角可等比例縮放。`;
+
+      const stageWrap = document.createElement("div");
+      stageWrap.style.textAlign = "center";
+      const stage = document.createElement("div");
+      stage.className = "mw-crop-stage";
+      const canvas = document.createElement("canvas");
+      canvas.style.maxWidth = "100%";
+      canvas.style.touchAction = "none";
+      stage.appendChild(canvas);
+      stageWrap.appendChild(stage);
+
+      const sizeInfo = document.createElement("div");
+      sizeInfo.style.fontSize = "0.78rem";
+      sizeInfo.style.color = "var(--text-dim)";
+      sizeInfo.style.textAlign = "center";
+      sizeInfo.textContent = "載入圖片中...";
+
+      const actions = document.createElement("div");
+      actions.className = "mw-modal-actions";
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "取消";
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "btn";
+      resetBtn.textContent = "重設最大顯示區";
+      const okBtn = document.createElement("button");
+      okBtn.type = "button";
+      okBtn.className = "btn btn-primary";
+      okBtn.textContent = "確認裁切並設為封面";
+      okBtn.disabled = true;
+      actions.appendChild(cancelBtn);
+      actions.appendChild(resetBtn);
+      actions.appendChild(okBtn);
+
+      modal.appendChild(title);
+      modal.appendChild(hint);
+      modal.appendChild(stageWrap);
+      modal.appendChild(sizeInfo);
+      modal.appendChild(actions);
+      overlay.appendChild(modal);
+      document.body.appendChild(overlay);
+
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      let natW = 1, natH = 1, dispW = 1, dispH = 1;
+      let crop = { x: 0, y: 0, w: 1, h: 1 };
+      let dragMode = null;
+      let startPt = null;
+      let startCrop = null;
+
+      const makeMaxCrop = () => {
+        let w = dispW;
+        let h = w / aspectRatio;
+        if (h > dispH) {
+          h = dispH;
+          w = h * aspectRatio;
+        }
+        return {
+          x: (dispW - w) / 2,
+          y: (dispH - h) / 2,
+          w,
+          h,
+        };
+      };
+
+      const clampRatioBox = (x, y, w, h) => {
+        const minW = Math.min(dispW, Math.max(24, 24 * aspectRatio));
+        const minH = minW / aspectRatio;
+        let cw = Math.max(minW, w);
+        let ch = cw / aspectRatio;
+        if (ch < minH) {
+          ch = minH;
+          cw = ch * aspectRatio;
+        }
+        if (cw > dispW) {
+          cw = dispW;
+          ch = cw / aspectRatio;
+        }
+        if (ch > dispH) {
+          ch = dispH;
+          cw = ch * aspectRatio;
+        }
+        const cx = Math.max(0, Math.min(dispW - cw, x));
+        const cy = Math.max(0, Math.min(dispH - ch, y));
+        return { x: cx, y: cy, w: cw, h: ch };
+      };
+
+      const draw = () => {
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, dispW, dispH);
+        ctx.drawImage(img, 0, 0, dispW, dispH);
+        ctx.fillStyle = "rgba(0,0,0,0.56)";
+        ctx.fillRect(0, 0, dispW, dispH);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(crop.x, crop.y, crop.w, crop.h);
+        ctx.clip();
+        ctx.drawImage(img, 0, 0, dispW, dispH);
+        ctx.restore();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(crop.x, crop.y, crop.w, crop.h);
+        const hs = 8;
+        ctx.fillStyle = "#ffffff";
+        [
+          [crop.x, crop.y],
+          [crop.x + crop.w, crop.y],
+          [crop.x, crop.y + crop.h],
+          [crop.x + crop.w, crop.y + crop.h],
+        ].forEach(([cx, cy]) => {
+          ctx.fillRect(cx - hs / 2, cy - hs / 2, hs, hs);
+        });
+        const rw = Math.round((crop.w / dispW) * natW);
+        const rh = Math.round((crop.h / dispH) * natH);
+        sizeInfo.textContent = `裁切尺寸：${rw} × ${rh} px（比例 ${ratioLabel}）`;
+      };
+
+      const getPt = (e) => {
+        const r = canvas.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(dispW, ((cx - r.left) / r.width) * dispW)),
+          y: Math.max(0, Math.min(dispH, ((cy - r.top) / r.height) * dispH)),
+        };
+      };
+
+      const hitTest = (pt) => {
+        const tol = 14;
+        const corners = [
+          ["nw", crop.x, crop.y],
+          ["ne", crop.x + crop.w, crop.y],
+          ["sw", crop.x, crop.y + crop.h],
+          ["se", crop.x + crop.w, crop.y + crop.h],
+        ];
+        for (const [m, x, y] of corners) {
+          if (Math.abs(pt.x - x) <= tol && Math.abs(pt.y - y) <= tol) return m;
+        }
+        if (pt.x >= crop.x && pt.x <= crop.x + crop.w && pt.y >= crop.y && pt.y <= crop.y + crop.h) {
+          return "move";
+        }
+        return "recenter";
+      };
+
+      const onDown = (e) => {
+        e.preventDefault();
+        const pt = getPt(e);
+        dragMode = hitTest(pt);
+        startPt = pt;
+        startCrop = { ...crop };
+        if (dragMode === "recenter") {
+          crop = clampRatioBox(pt.x - crop.w / 2, pt.y - crop.h / 2, crop.w, crop.h);
+          dragMode = "move";
+          startCrop = { ...crop };
+          draw();
+        }
+      };
+
+      const onMove = (e) => {
+        if (!dragMode) return;
+        e.preventDefault();
+        const pt = getPt(e);
+        const dx = pt.x - startPt.x;
+        const dy = pt.y - startPt.y;
+        const minW = Math.min(dispW, Math.max(24, 24 * aspectRatio));
+        if (dragMode === "move") {
+          crop.x = Math.max(0, Math.min(dispW - startCrop.w, startCrop.x + dx));
+          crop.y = Math.max(0, Math.min(dispH - startCrop.h, startCrop.y + dy));
+        } else {
+          // 依對角固定點進行等比例縮放
+          let anchorX = startCrop.x;
+          let anchorY = startCrop.y;
+          let dirX = 1;
+          let dirY = 1;
+          if (dragMode === "nw") { anchorX = startCrop.x + startCrop.w; anchorY = startCrop.y + startCrop.h; dirX = -1; dirY = -1; }
+          if (dragMode === "ne") { anchorX = startCrop.x; anchorY = startCrop.y + startCrop.h; dirX = 1; dirY = -1; }
+          if (dragMode === "sw") { anchorX = startCrop.x + startCrop.w; anchorY = startCrop.y; dirX = -1; dirY = 1; }
+          if (dragMode === "se") { anchorX = startCrop.x; anchorY = startCrop.y; dirX = 1; dirY = 1; }
+
+          const rawW = (pt.x - anchorX) * dirX;
+          const rawH = (pt.y - anchorY) * dirY;
+          let w = Math.max(rawW, rawH * aspectRatio, minW);
+          let h = w / aspectRatio;
+
+          const maxW = dirX > 0 ? (dispW - anchorX) : anchorX;
+          const maxH = dirY > 0 ? (dispH - anchorY) : anchorY;
+          if (w > maxW) { w = maxW; h = w / aspectRatio; }
+          if (h > maxH) { h = maxH; w = h * aspectRatio; }
+
+          const x = dirX > 0 ? anchorX : (anchorX - w);
+          const y = dirY > 0 ? anchorY : (anchorY - h);
+          crop = clampRatioBox(x, y, w, h);
+        }
+        draw();
+      };
+
+      const onUp = () => { dragMode = null; };
+
+      const cleanup = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.removeEventListener("touchmove", onMove);
+        window.removeEventListener("touchend", onUp);
+      };
+
+      const finish = (val) => {
+        cleanup();
+        overlay.remove();
+        resolve(val);
+      };
+
+      cancelBtn.addEventListener("click", () => finish(null));
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) finish(null); });
+      canvas.addEventListener("mousedown", onDown);
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+      canvas.addEventListener("touchstart", onDown, { passive: false });
+      window.addEventListener("touchmove", onMove, { passive: false });
+      window.addEventListener("touchend", onUp);
+
+      resetBtn.addEventListener("click", () => {
+        crop = makeMaxCrop();
+        draw();
+      });
+
+      okBtn.addEventListener("click", () => {
+        const sx = Math.round((crop.x / dispW) * natW);
+        const sy = Math.round((crop.y / dispH) * natH);
+        const sw = Math.max(1, Math.round((crop.w / dispW) * natW));
+        const sh = Math.max(1, Math.round((crop.h / dispH) * natH));
+        const out = document.createElement("canvas");
+        out.width = sw;
+        out.height = sh;
+        const octx = out.getContext("2d");
+        octx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        const dataUrl = out.toDataURL("image/png");
+        finish({ dataUrl, filename: filenameHint, width: sw, height: sh });
+      });
+
+      img.onload = () => {
+        natW = img.naturalWidth || 1;
+        natH = img.naturalHeight || 1;
+        const maxW = 600;
+        const maxH = 420;
+        const scale = Math.min(maxW / natW, maxH / natH, 1);
+        dispW = Math.max(80, Math.round(natW * scale));
+        dispH = Math.max(80, Math.round(natH * scale));
+        canvas.width = dispW;
+        canvas.height = dispH;
+        crop = makeMaxCrop();
+        okBtn.disabled = false;
+        draw();
+      };
+      img.onerror = () => {
+        sizeInfo.textContent = "載入圖片失敗";
+      };
+      img.src = imgSrc;
+    });
+  }
+
   window.MyWeb = {
+    _backHandler: null,
+    setBackHandler(fn) { this._backHandler = typeof fn === 'function' ? fn : null; },
+    modalCropImage,
     PRESETS,
     DEFAULT_CONFIG,
     loadConfig,
@@ -712,4 +999,139 @@
 
   // 頁面載入立即套用主題，避免閃爍
   applyConfig(loadConfig());
+
+  // 記住頁面捲動位置（重新整理保留，關閉分頁自動清除）
+  (function initScrollMemory() {
+    try {
+      if ("scrollRestoration" in history) {
+        history.scrollRestoration = "manual";
+      }
+      const key = `myweb_scroll:${location.pathname}`;
+      const savedRaw = sessionStorage.getItem(key);
+      const savedY = savedRaw !== null ? Number(savedRaw) : NaN;
+      let restoring = Number.isFinite(savedY) && savedY > 0;
+      let saveTimer = null;
+
+      const savePos = () => {
+        if (restoring) return;
+        try {
+          sessionStorage.setItem(key, String(Math.round(window.scrollY || 0)));
+        } catch {}
+      };
+
+      window.addEventListener("scroll", () => {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(savePos, 80);
+      }, { passive: true });
+      window.addEventListener("pagehide", savePos);
+      window.addEventListener("beforeunload", savePos);
+
+      const navEntry = (performance && performance.getEntriesByType)
+        ? performance.getEntriesByType("navigation")[0]
+        : null;
+      const navType = navEntry ? navEntry.type : "";
+      const shouldRestore = restoring && (navType === "reload" || navType === "back_forward");
+      restoring = shouldRestore;
+
+      if (shouldRestore) {
+        let userInteracted = false;
+        let timers = [];
+
+        const cancelRestore = () => {
+          if (userInteracted) return;
+          userInteracted = true;
+          restoring = false;
+          timers.forEach((id) => clearTimeout(id));
+          timers = [];
+          window.removeEventListener("wheel", cancelRestore);
+          window.removeEventListener("touchstart", cancelRestore);
+          window.removeEventListener("pointerdown", cancelRestore);
+          window.removeEventListener("keydown", onKeyCancel);
+        };
+
+        const onKeyCancel = (e) => {
+          if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) {
+            cancelRestore();
+          }
+        };
+
+        const tryRestore = () => {
+          if (userInteracted) return;
+          const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+          const targetY = Math.min(savedY, maxScroll);
+          if (Math.abs((window.scrollY || 0) - targetY) > 2) {
+            window.scrollTo(0, targetY);
+          }
+          // 若頁面高度已經足夠且已到達目標位置，提前結束還原
+          if (maxScroll >= savedY - 2 && Math.abs((window.scrollY || 0) - savedY) <= 2) {
+            cancelRestore();
+          }
+        };
+
+        window.addEventListener("wheel", cancelRestore, { passive: true, once: true });
+        window.addEventListener("touchstart", cancelRestore, { passive: true, once: true });
+        window.addEventListener("pointerdown", cancelRestore, { passive: true, once: true });
+        window.addEventListener("keydown", onKeyCancel, { passive: true });
+
+        document.addEventListener("DOMContentLoaded", () => {
+          tryRestore();
+          if (userInteracted) return;
+          timers.push(setTimeout(tryRestore, 150));
+          timers.push(setTimeout(tryRestore, 450));
+          timers.push(setTimeout(() => {
+            tryRestore();
+            cancelRestore();
+          }, 900));
+        });
+      }
+    } catch {}
+  })();
+
+  // 自動在所有子頁面頂部列加入「← 上一頁」按鈕（首頁除外）
+  (function initBackButton() {
+    document.addEventListener("DOMContentLoaded", () => {
+      try {
+        const path = String(location.pathname || "").toLowerCase();
+        if (path.endsWith("/index/index.html") || path.endsWith("/index.html")) return;
+        if (document.getElementById("mwBackPrevBtn")) return;
+
+        const actions = document.querySelector(".topbar-actions");
+        const brandWrap = document.querySelector(".brand-wrap");
+        const container = actions || brandWrap;
+        if (!container) return;
+
+        const btn = document.createElement("button");
+        btn.id = "mwBackPrevBtn";
+        btn.type = "button";
+        btn.className = actions ? "btn btn-sm" : "back-link";
+        btn.textContent = "← 上一頁";
+        btn.style.cursor = "pointer";
+        btn.title = "返回上一頁";
+        btn.addEventListener("click", () => {
+          if (window.MyWeb && typeof window.MyWeb._backHandler === "function") {
+            try {
+              if (window.MyWeb._backHandler() === true) return;
+            } catch {}
+          }
+          const sameOriginRef = document.referrer && (() => {
+            try { return new URL(document.referrer).origin === location.origin; } catch { return false; }
+          })();
+          if (sameOriginRef && window.history.length > 1) {
+            window.history.back();
+          } else {
+            window.location.href = "../index/index.html";
+          }
+        });
+
+        const homeLink = container.querySelector('a[href*="index.html"]');
+        if (homeLink && homeLink.parentElement === container) {
+          container.insertBefore(btn, homeLink);
+        } else if (actions) {
+          actions.insertBefore(btn, actions.firstChild);
+        } else {
+          container.insertBefore(btn, container.firstChild);
+        }
+      } catch {}
+    });
+  })();
 })();

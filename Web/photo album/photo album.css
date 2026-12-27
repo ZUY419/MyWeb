@@ -696,3 +696,222 @@
   color: var(--text-dim);
   padding: 2px 4px;
 }
+
+.folder-cover-edit-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.folder-card:hover .folder-cover-edit-btn {
+  opacity: 1;
+}
+
+.lb-quick-tags-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.lb-quick-tags-title {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.lb-quick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.lb-quick-tag-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.lb-quick-tag-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.lb-quick-tag-btn.applied {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.lb-ai-exclude-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tag-chip-parent {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  font-weight: 600;
+}
+
+.lb-media-wrap {
+  overflow: hidden;
+}
+
+.lb-media-wrap img {
+  transition: transform 0.08s ease-out;
+  transform-origin: center center;
+  cursor: zoom-in;
+  user-select: none;
+}
+
+.lb-media-wrap img.is-zoomed {
+  cursor: grab;
+}
+
+.lb-media-wrap img.is-dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.lb-zoom-bar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 0.78rem;
+  backdrop-filter: blur(6px);
+}
+
+.lb-zoom-bar button {
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.lb-zoom-bar button:hover {
+  background: rgba(59, 130, 246, 0.85);
+}
+
+.lb-zoom-bar.hidden {
+  display: none !important;
+}
+
+.lb-bottom-dock {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.lb-bottom-dock .lb-actions {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.lb-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lb-bottom-row .lb-ai-exclude-row {
+  margin-top: 0;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.lb-tweet-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.lb-tag-dropdown {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-top: -4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.lb-tag-dropdown.hidden {
+  display: none !important;
+}
+
+.lb-tag-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.lb-tag-option:hover,
+.lb-tag-option.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.lb-tag-option-sub {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

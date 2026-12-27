@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>重複照片檢查 — MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="./dedup.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="../index/index.html" class="brand">
+        <span class="brand-mark">M</span>
+        <span>MyWeb</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../photo%20album/photo%20album.html">本地相簿</a>
+        <a class="btn" href="../tags/tags.html">標籤管理</a>
+        <a class="btn" href="../index/index.html">← 回首頁</a>
+        <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container dedup-main">
+    <div class="dedup-head">
+      <div>
+        <h1>重複照片檢查</h1>
+        <p>使用 <strong>SHA-256</strong> 偵測完全重複檔案，並以 <strong>dHash 感知雜湊</strong> 找出高度相似圖片（自動快取加速重複掃描）。刪除一律安全移至 <code class="inline-path">Data/Picture Data/_Trash/</code>。</p>
+      </div>
+      <div class="dedup-head-actions">
+        <span id="scanStatBadge" class="badge badge-muted">尚未掃描</span>
+        <span id="reclaimBadge" class="badge badge-blue">可釋放 0 B</span>
+      </div>
+    </div>
+
+    <div id="pillowWarn" class="notice-bar hidden">
+      目前未安裝 <strong>Pillow</strong>，僅能進行「完全重複（SHA-256）」比對。安裝 <code class="inline-path">pip install Pillow</code> 即可啟用相似圖片（dHash）偵測。
+    </div>
+
+    <section class="dedup-toolbar">
+      <div class="dedup-modes" id="modePills">
+        <button type="button" class="pill active" data-mode="both">全部比對</button>
+        <button type="button" class="pill" data-mode="exact">完全重複 (SHA-256)</button>
+        <button type="button" class="pill" data-mode="similar">相似圖片（含裁切／加字）</button>
+      </div>
+      <div class="dedup-threshold">
+        <label for="thresholdRange">相似靈敏度：<strong id="thresholdVal">10</strong></label>
+        <input id="thresholdRange" type="range" min="2" max="24" value="10" title="數值越高越寬鬆；建議 8–16 可抓出裁切或加字海報" />
+      </div>
+      <div class="dedup-btns">
+        <button id="autoSelectBtn" type="button" class="btn" disabled>一鍵保留最高畫質／最大檔</button>
+        <button id="scanBtn" type="button" class="btn btn-primary">開始掃描</button>
+      </div>
+    </section>
+
+    
+    <section class="dedup-folders-card" id="foldersCard">
+      <div class="dedup-folders-head">
+        <strong>選擇掃描資料夾 <span id="folderSelSummary" class="badge badge-muted">全部</span></strong>
+        <div class="dedup-folders-actions">
+          <button id="selectAllFoldersBtn" type="button" class="btn btn-sm">全選</button>
+          <button id="clearFoldersBtn" type="button" class="btn btn-sm">全不選</button>
+        </div>
+      </div>
+      <div id="foldersGrid" class="dedup-folders-grid">
+        <span style="font-size:0.8rem;color:var(--text-dim);">載入資料夾清單中...</span>
+      </div>
+    </section>
+
+    <div id="actionBar" class="dedup-action-bar hidden">
+      <span id="selectedInfo">已選取 0 筆</span>
+      <div class="dedup-action-btns">
+        <button id="clearSelectBtn" type="button" class="btn btn-sm">取消選取</button>
+        <button id="deleteSelectedBtn" type="button" class="btn btn-danger btn-sm">將已選取移至垃圾桶</button>
+      </div>
+    </div>
+
+    <section id="groupsWrap" class="dedup-groups">
+      <div class="dedup-empty">點擊右上角「開始掃描」，檢查 <code class="inline-path">Data/Picture Data/</code> 中的重複與相似圖片。</div>
+    </section>
+  </main>
+
+  <div id="dedupPreviewModal" class="dedup-preview-modal hidden" role="dialog" aria-modal="true" aria-label="預覽重複檔案">
+    <div id="dedupPreviewBackdrop" class="dedup-preview-backdrop"></div>
+    <div class="dedup-preview-panel">
+      <div class="dedup-preview-head">
+        <div class="dedup-preview-title">
+          <div id="dedupPreviewName" class="dedup-preview-name"></div>
+          <div id="dedupPreviewMeta" class="dedup-preview-meta"></div>
+        </div>
+        <button id="dedupPreviewClose" type="button" class="btn btn-sm" aria-label="關閉">✕</button>
+      </div>
+      <div class="dedup-preview-stage">
+        <button id="dedupPreviewPrev" type="button" class="dedup-preview-nav prev" aria-label="上一張">‹</button>
+        <div id="dedupPreviewMedia" class="dedup-preview-media"></div>
+        <button id="dedupPreviewNext" type="button" class="dedup-preview-nav next" aria-label="下一張">›</button>
+      </div>
+      <div class="dedup-preview-foot">
+        <span id="dedupPreviewIdx" class="dedup-preview-meta"></span>
+        <button id="dedupPreviewToggleSel" type="button" class="btn btn-sm btn-danger">標記為待刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb 重複照片檢查</span>
+      <span><code class="inline-path">Code/Web/dedup/</code></span>
+    </div>
+  </footer>
+
+  <script src="../common.js"></script>
+  <script src="./dedup.js"></script>
+</body>
+</html>

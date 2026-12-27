@@ -78,6 +78,16 @@
           <span class="card-link">進入標籤管理 →</span>
         </a>
 
+        <a class="module-card" href="../ai_train/ai_train.html" data-category="manage" data-status="done" data-keywords="ai 訓練 train 角色 模型 pytorch">
+          <div class="card-top">
+            <span class="card-icon">🤖</span>
+            <span class="badge status-badge"></span>
+          </div>
+          <h3>AI 訓練</h3>
+          <p>依角色單一標籤整理訓練集（需 ≥50 張），並可排除不適合的照片。</p>
+          <span class="card-link">進入 AI 訓練 →</span>
+        </a>
+
         <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="合併 照片 資料夾 整合 merge" data-toast="「合併照片」待開發，預計整合多個資料夾與檔名衝突處理。">
           <div class="card-top">
             <span class="card-icon">📂</span>
@@ -87,23 +97,25 @@
           <p>整合多張選定照片或資料夾至目標相簿目錄。</p>
         </button>
 
-        <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="重複 檢查 相似 hash phash dedup" data-toast="「重複照片檢查」待開發，預計使用 MD5/SHA-256 與 pHash 比對相似圖。">
+        <a class="module-card" href="../dedup/dedup.html" data-category="manage" data-status="done" data-keywords="重複 檢查 相似 hash phash dhash dedup">
           <div class="card-top">
             <span class="card-icon">🔍</span>
             <span class="badge status-badge"></span>
           </div>
           <h3>重複照片檢查</h3>
-          <p>自動偵測完全重複或畫面高度相似的媒體檔案。</p>
-        </button>
+          <p>自動偵測完全重複（SHA-256）或畫面相似（dHash）的圖片並批次清理。</p>
+          <span class="card-link">進入重複檢查 →</span>
+        </a>
 
-        <button class="module-card" type="button" data-category="manage" data-status="todo" data-keywords="垃圾桶 刪除 還原 清空 trash" data-toast="「垃圾桶」待開發，預計提供軟刪除暫存、一鍵還原與徹底清空。">
+                <a class="module-card" href="../trash/trash.html" data-category="manage" data-status="ready" data-keywords="垃圾桶 刪除 還原 清空 trash">
           <div class="card-top">
             <span class="card-icon">🗑️</span>
             <span class="badge status-badge"></span>
           </div>
           <h3>垃圾桶</h3>
-          <p>暫存已刪除項目，支援還原原路徑與批次清空。</p>
-        </button>
+          <p>統一管理相簿與重複檢查移入的檔案，支援預覽、一鍵還原或徹底清空。</p>
+          <span class="card-link">進入垃圾桶 →</span>
+        </a>
       </div>
     </section>
 

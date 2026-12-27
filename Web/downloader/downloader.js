@@ -48,16 +48,18 @@
     // 帳號清單相關元素
     const accountCountBadge = document.getElementById("accountCountBadge");
     const clearAccountsBtn = document.getElementById("clearAccountsBtn");
-    const importListForm = document.getElementById("importListForm");
-    const listUrlInput = document.getElementById("listUrlInput");
-    const importListBtn = document.getElementById("importListBtn");
-    const manualAddForm = document.getElementById("manualAddForm");
-    const manualHandlesInput = document.getElementById("manualHandlesInput");
+    const checkListUpdatesBtn = document.getElementById("checkListUpdatesBtn");
+    const listCheckNote = document.getElementById("listCheckNote");
+    const openAddAccountBtn = document.getElementById("openAddAccountBtn");
+    const dlQueueCount = document.getElementById("dlQueueCount");
+    const dlQueueList = document.getElementById("dlQueueList");
+    const clearQueueBtn = document.getElementById("clearQueueBtn");
     const accountSearch = document.getElementById("accountSearch");
     const accountsGrid = document.getElementById("accountsGrid");
 
     let pollTimer = null;
     let cachedAccounts = [];
+    let lastListCheck = null;
     let isJobRunning = false;
     let activeHandle = "";
     let lastRenderedFilesKey = "";
@@ -110,7 +112,7 @@
           window.MyWeb?.showToast(data.error || data.message || "啟動失敗");
           return;
         }
-        window.MyWeb?.showToast(`已開始下載 @${clean.replace(/^@/, "")}`);
+        window.MyWeb?.showToast(data.message || `已開始下載 @${clean.replace(/^@/, "")}`);
         await fetchStatus();
         fetchAccounts();
       } catch {
@@ -167,6 +169,110 @@
     }
 
     setInterval(renderCountdownTick, 1000);
+
+    function renderQueue(queue) {
+      if (!dlQueueCount || !dlQueueList) return;
+      const list = Array.isArray(queue) ? queue : [];
+      dlQueueCount.textContent = `${list.length} 筆`;
+      if (clearQueueBtn) clearQueueBtn.disabled = list.length === 0;
+      if (list.length === 0) {
+        dlQueueList.innerHTML = '<div class="dl-queue-empty">目前沒有排隊中的帳號</div>';
+        return;
+      }
+      dlQueueList.innerHTML = "";
+      list.forEach((q, idx) => {
+        const row = document.createElement("div");
+        row.className = "dl-queue-item";
+        const left = document.createElement("div");
+        left.style.minWidth = "0";
+        const t = document.createElement("span");
+        t.textContent = `${idx + 1}. ${q.target || ""}`;
+        const meta = document.createElement("span");
+        meta.className = "dl-queue-item-meta";
+        meta.textContent = q.queued_at ? ` · ${q.queued_at}` : "";
+        left.appendChild(t);
+        left.appendChild(meta);
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "btn btn-sm";
+        rm.textContent = "移除";
+        rm.addEventListener("click", async () => {
+          try {
+            const r = await fetch("/api/twitter/queue/remove", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ index: idx }),
+            });
+            if (r.ok) fetchStatus();
+          } catch {}
+        });
+        row.appendChild(left);
+        row.appendChild(rm);
+        dlQueueList.appendChild(row);
+      });
+    }
+
+    if (clearQueueBtn) {
+      clearQueueBtn.addEventListener("click", async () => {
+        try {
+          const r = await fetch("/api/twitter/queue/clear", { method: "POST" });
+          if (r.ok) {
+        
+    const redownloadTweetForm = document.getElementById("redownloadTweetForm");
+    const redownloadTweetInput = document.getElementById("redownloadTweetInput");
+    const redownloadTweetBtn = document.getElementById("redownloadTweetBtn");
+    const redownloadTweetStatus = document.getElementById("redownloadTweetStatus");
+    const redownloadUseCookie = document.getElementById("redownloadUseCookie");
+    if (redownloadTweetForm) {
+      redownloadTweetForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const raw = (redownloadTweetInput?.value || "").trim();
+        if (!raw) return;
+        redownloadTweetBtn.disabled = true;
+        redownloadTweetBtn.textContent = "下載中...";
+        if (redownloadTweetStatus) {
+          redownloadTweetStatus.classList.remove("hidden");
+          redownloadTweetStatus.textContent = redownloadUseCookie?.checked ? "正在使用 Cookie（gallery-dl）抓取私人貼文，請稍候..." : "正在使用 FxTwitter 公開端點抓取（不帶 Cookie），請稍候...";
+        }
+        try {
+          const res = await fetch("/api/twitter/redownload-tweet", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target: raw, use_cookie: Boolean(redownloadUseCookie?.checked) }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            const msg = data.error || "重新下載失敗";
+            if (redownloadTweetStatus) redownloadTweetStatus.textContent = msg;
+            window.MyWeb?.showToast(msg);
+          } else {
+            const srcTag = data.used_cookie ? "Cookie" : "FxTwitter 免登入";
+            const msg = `已重新下載貼文 ${data.tweet_id}（${srcTag}，共 ${data.downloaded_count} 個媒體檔案）`;
+            if (redownloadTweetStatus) {
+              redownloadTweetStatus.textContent = data.files && data.files.length
+                ? `${msg}：${data.files.join("、")}`
+                : msg;
+            }
+            window.MyWeb?.showToast(msg);
+            if (redownloadTweetInput) redownloadTweetInput.value = "";
+          }
+        } catch {
+          const msg = "重新下載請求失敗";
+          if (redownloadTweetStatus) redownloadTweetStatus.textContent = msg;
+          window.MyWeb?.showToast(msg);
+        } finally {
+          redownloadTweetBtn.disabled = false;
+          redownloadTweetBtn.textContent = "重新下載";
+        }
+      });
+    }
+
+    fetchStatus();
+            window.MyWeb?.showToast("已清空下載排隊");
+          }
+        } catch {}
+      });
+    }
 
     function updateProgressPanel(job) {
       const p = job.progress || {};
@@ -234,7 +340,13 @@
       } else if (job.return_code === 0) {
         progressBar.classList.add("done");
         progressBar.style.width = "100%";
-        progressStatusText.textContent = `任務完成！共新下載 ${dl} 筆、略過 ${sk} 筆`;
+        if (dl === 0 && sk > 0) {
+          progressStatusText.textContent = `✅ 沒有新貼文（已檢查 ${sk} 筆，皆已下載過）`;
+        } else if (dl > 0) {
+          progressStatusText.textContent = `✅ 已更新 ${dl} 筆新貼文（略過 ${sk} 筆重複）`;
+        } else {
+          progressStatusText.textContent = "任務完成（此範圍內沒有可下載的媒體）";
+        }
         progressPercentText.textContent = "100%";
       } else if (job.return_code !== null && job.return_code !== undefined) {
         progressBar.classList.add("danger");
@@ -280,11 +392,14 @@
           updateRateLimitPanel(data.rate_limit);
         }
         updateProgressPanel(job);
-        startBtn.disabled = isJobRunning;
+        renderQueue(Array.isArray(job.queue) ? job.queue : []);
+        startBtn.textContent = isJobRunning ? "加入排隊" : "開始下載";
+        startBtn.disabled = false;
         cancelBtn.disabled = !isJobRunning;
 
         if (prevRunning !== isJobRunning || prevHandle !== activeHandle) {
           renderAccounts();
+          fetchAccounts();
         }
 
         const files = Array.isArray(job.downloaded_files) ? job.downloaded_files : [];
@@ -325,7 +440,16 @@
           setBadge(jobBadge, "已取消", "badge-warn");
           jobMeta.textContent = `目標：${job.target || "-"}`;
         } else if (job.return_code === 0) {
-          setBadge(jobBadge, "已完成", "badge-green");
+          const pDone = job.progress || {};
+          const dlDone = Number(pDone.downloaded || 0);
+          const skDone = Number(pDone.skipped || 0);
+          if (dlDone === 0 && skDone > 0) {
+            setBadge(jobBadge, "無新貼文", "badge-green");
+          } else if (dlDone > 0) {
+            setBadge(jobBadge, `已更新 ${dlDone} 筆`, "badge-green");
+          } else {
+            setBadge(jobBadge, "已完成", "badge-green");
+          }
           jobMeta.textContent = `上次目標：${job.target || "-"}`;
         } else if (job.return_code !== null && job.return_code !== undefined) {
           setBadge(jobBadge, "失敗", "badge-danger");
@@ -457,9 +581,7 @@
         src.className = "account-source";
         const createdText = String(item.created_at || "").trim();
         const rangeParts = [];
-        if (oldestDate || newestDate) {
-          rangeParts.push(`已抓：${oldestDate || "?"} ~ ${newestDate || "?"}`);
-        }
+        // 已下載區間改以醒目標籤顯示於下方
         if (createdText) {
           rangeParts.push(`建立：${createdText}`);
         }
@@ -513,6 +635,9 @@
         } else {
           dlBtn.textContent = "開始抓圖";
         }
+        if (!isDownloading && isJobRunning) {
+          dlBtn.textContent = "加入排隊";
+        }
         dlBtn.disabled = isDownloading;
         dlBtn.addEventListener("click", () => {
           targetInput.value = `@${handle}`;
@@ -525,6 +650,25 @@
         card.appendChild(removeBtn);
         card.appendChild(profile);
         card.appendChild(src);
+        if (oldestDate || newestDate) {
+          const rangeBadge = document.createElement("div");
+          rangeBadge.className = "account-range-pill";
+          const totalArch = Number(arch.total_count || arch.count || 0);
+          rangeBadge.textContent = `已下載區間：${oldestDate || "?"} ~ ${newestDate || "?"}${totalArch > 0 ? `（${totalArch} 筆）` : ""}`;
+          card.appendChild(rangeBadge);
+        }
+        const upd = item.update_status;
+        if (upd && typeof upd === "object" && upd.checked_at) {
+          const updBadge = document.createElement("div");
+          if (upd.has_update) {
+            updBadge.className = "account-update-pill has-new";
+            updBadge.textContent = `🆕 有新貼文可下載（${upd.new_count || 1} 則）`;
+          } else {
+            updBadge.className = "account-update-pill up-to-date";
+            updBadge.textContent = "✅ 目前沒有新貼文";
+          }
+          card.appendChild(updBadge);
+        }
         card.appendChild(actions);
         accountsGrid.appendChild(card);
       });
@@ -536,6 +680,15 @@
         if (!res.ok) return;
         const data = await res.json();
         cachedAccounts = Array.isArray(data.accounts) ? data.accounts : [];
+        lastListCheck = data.list_check || null;
+        if (listCheckNote) {
+          if (lastListCheck && lastListCheck.checked_at) {
+            listCheckNote.classList.remove("hidden");
+            listCheckNote.textContent = `上次清單檢查：${lastListCheck.checked_at} · 掃描 ${lastListCheck.scanned_posts || 0} 則貼文 · 發現 ${lastListCheck.updated_count || 0} 個帳號有新貼文可下載（不會自動下載）`;
+          } else {
+            listCheckNote.classList.add("hidden");
+          }
+        }
         renderAccounts();
       } catch {
         // ignore when offline
@@ -560,64 +713,181 @@
       }
     }
 
-    importListForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const listUrl = listUrlInput.value.trim();
-      if (!listUrl) return;
+    function openAddAccountModal() {
+      const overlay = document.createElement("div");
+      overlay.className = "mw-modal-overlay";
+      const modal = document.createElement("div");
+      modal.className = "mw-modal";
+      modal.style.width = "min(520px, 100%)";
 
-      importListBtn.disabled = true;
-      const oldText = importListBtn.textContent;
-      importListBtn.textContent = "匯入中...";
+      const title = document.createElement("h3");
+      title.className = "mw-modal-title";
+      title.textContent = "新增 Twitter 帳號";
 
-      try {
-        const res = await fetch("/api/twitter/list/import", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ list_url: listUrl }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          window.MyWeb?.showToast(data.error || "匯入失敗", 4800);
+      const tabs = document.createElement("div");
+      tabs.className = "mw-tab-row";
+      const tabManual = document.createElement("button");
+      tabManual.type = "button";
+      tabManual.className = "btn btn-primary btn-sm";
+      tabManual.textContent = "手動新增帳號";
+      const tabList = document.createElement("button");
+      tabList.type = "button";
+      tabList.className = "btn btn-sm";
+      tabList.textContent = "從追蹤清單（List）匯入";
+      tabs.appendChild(tabManual);
+      tabs.appendChild(tabList);
+
+      const paneManual = document.createElement("div");
+      paneManual.innerHTML = `
+        <label class="field" style="display:flex;flex-direction:column;gap:6px;">
+          <span style="font-size:0.84rem;color:var(--text-muted);">輸入帳號名稱（可用空白或逗號分隔多個）</span>
+          <input id="mwManualInput" class="mw-modal-input" type="text" placeholder="例如 @Genshin_7 @honkaisr_jp" autocomplete="off" />
+        </label>
+      `;
+
+      const paneList = document.createElement("div");
+      paneList.style.display = "none";
+      paneList.innerHTML = `
+        <label class="field" style="display:flex;flex-direction:column;gap:6px;">
+          <span style="font-size:0.84rem;color:var(--text-muted);">貼上 X 追蹤清單網址或 List ID</span>
+          <input id="mwListInput" class="mw-modal-input" type="text" placeholder="https://x.com/i/lists/..." autocomplete="off" />
+        </label>
+      `;
+
+      let mode = "manual";
+      tabManual.addEventListener("click", () => {
+        mode = "manual";
+        tabManual.className = "btn btn-primary btn-sm";
+        tabList.className = "btn btn-sm";
+        paneManual.style.display = "";
+        paneList.style.display = "none";
+      });
+      tabList.addEventListener("click", () => {
+        mode = "list";
+        tabList.className = "btn btn-primary btn-sm";
+        tabManual.className = "btn btn-sm";
+        paneManual.style.display = "none";
+        paneList.style.display = "";
+      });
+
+      const actions = document.createElement("div");
+      actions.className = "mw-modal-actions";
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn";
+      cancelBtn.textContent = "取消";
+      const submitBtn = document.createElement("button");
+      submitBtn.type = "button";
+      submitBtn.className = "btn btn-primary";
+      submitBtn.textContent = "新增";
+      actions.appendChild(cancelBtn);
+      actions.appendChild(submitBtn);
+
+      const close = () => overlay.remove();
+      cancelBtn.addEventListener("click", close);
+      overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+
+      submitBtn.addEventListener("click", async () => {
+        submitBtn.disabled = true;
+        try {
+          if (mode === "manual") {
+            const val = modal.querySelector("#mwManualInput").value.trim();
+            if (!val) return;
+            const res = await fetch("/api/twitter/accounts/add", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ handles: val }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+              window.MyWeb?.showToast(data.error || "新增失敗");
+              return;
+            }
+            cachedAccounts = data.accounts || [];
+            renderAccounts();
+            window.MyWeb?.showToast(`已新增 ${data.added_count} 個帳號`);
+            close();
+          } else {
+            const val = modal.querySelector("#mwListInput").value.trim();
+            if (!val) return;
+            submitBtn.textContent = "匯入中...";
+            const res = await fetch("/api/twitter/list/import", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ list_url: val }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+              window.MyWeb?.showToast(data.error || "匯入失敗", 4800);
+              fetchStatus();
+              return;
+            }
+            cachedAccounts = data.accounts || [];
+            renderAccounts();
+            window.MyWeb?.showToast(`已掃描 ${data.scanned_handles} 個帳號（新增 ${data.added_count}／更新 ${data.updated_count || 0}）`);
+            fetchStatus();
+            close();
+          }
+        } catch {
+          window.MyWeb?.showToast("無法連線至後端");
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "新增";
+        }
+      });
+
+      modal.appendChild(title);
+      modal.appendChild(tabs);
+      modal.appendChild(paneManual);
+      modal.appendChild(paneList);
+      modal.appendChild(actions);
+      overlay.appendChild(modal);
+      document.body.appendChild(overlay);
+      modal.querySelector("#mwManualInput").focus();
+    }
+
+    if (checkListUpdatesBtn) {
+      checkListUpdatesBtn.addEventListener("click", async () => {
+        let listUrl = (lastListCheck && lastListCheck.list_url) ? String(lastListCheck.list_url).trim() : "";
+        if (!listUrl) {
+          const prompted = await window.MyWeb.modalPrompt("請貼上要檢查的 X 追蹤清單網址或 List ID：", {
+            title: "用追蹤清單檢查更新",
+            placeholder: "https://x.com/i/lists/...",
+            confirmText: "開始檢查",
+          });
+          if (!prompted) return;
+          listUrl = prompted.trim();
+        }
+        checkListUpdatesBtn.disabled = true;
+        const oldText = checkListUpdatesBtn.textContent;
+        checkListUpdatesBtn.textContent = "檢查中...";
+        try {
+          const res = await fetch("/api/twitter/list/check-updates", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ list_url: listUrl, max_items: 150 }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            window.MyWeb?.showToast(data.error || "清單檢查失敗", 4800);
+            return;
+          }
+          const lc = data.list_check || {};
+          window.MyWeb?.showToast(`檢查完成：發現 ${lc.updated_count || 0} 個帳號有新貼文可下載`);
+          await fetchAccounts();
           fetchStatus();
-          return;
+        } catch {
+          window.MyWeb?.showToast("清單檢查請求失敗");
+        } finally {
+          checkListUpdatesBtn.disabled = false;
+          checkListUpdatesBtn.textContent = oldText;
         }
-        cachedAccounts = data.accounts || [];
-        renderAccounts();
-        listUrlInput.value = "";
-        window.MyWeb?.showToast(`已掃描 ${data.scanned_handles} 個帳號（新增 ${data.added_count}／更新 ${data.updated_count || 0}）`);
-        fetchStatus();
-      } catch {
-        window.MyWeb?.showToast("無法連線至後端，請確認已啟動 python Code/server.py");
-      } finally {
-        importListBtn.disabled = false;
-        importListBtn.textContent = oldText;
-      }
-    });
+      });
+    }
 
-    manualAddForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const handles = manualHandlesInput.value.trim();
-      if (!handles) return;
-
-      try {
-        const res = await fetch("/api/twitter/accounts/add", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ handles }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          window.MyWeb?.showToast(data.error || "新增失敗");
-          return;
-        }
-        cachedAccounts = data.accounts || [];
-        renderAccounts();
-        manualHandlesInput.value = "";
-        window.MyWeb?.showToast(`已新增 ${data.added_count} 個帳號`);
-      } catch {
-        window.MyWeb?.showToast("無法連線至後端");
-      }
-    });
+    if (openAddAccountBtn) {
+      openAddAccountBtn.addEventListener("click", openAddAccountModal);
+    }
 
     clearAccountsBtn.addEventListener("click", async () => {
       if (cachedAccounts.length === 0) return;
@@ -648,7 +918,8 @@
         const res = await fetch("/api/twitter/cancel", { method: "POST" });
         const data = await res.json();
         window.MyWeb?.showToast(data.message || "已送出取消指令");
-        fetchStatus();
+        await fetchStatus();
+        await fetchAccounts();
       } catch {
         window.MyWeb?.showToast("取消請求失敗");
       }

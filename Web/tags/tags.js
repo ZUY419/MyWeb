@@ -90,7 +90,7 @@
       } else if (Array.isArray(tag.samples) && tag.samples.length > 0) {
         const grid = document.createElement("div");
         grid.className = "tag-samples";
-        tag.samples.slice(0, 4).forEach((rel) => {
+        tag.samples.filter((rel) => !isVideoPath(rel)).slice(0, 4).forEach((rel) => {
           const img = document.createElement("img");
           img.className = "tag-sample-img";
           img.src = thumbUrl(rel);
@@ -376,6 +376,23 @@
       }
     }
 
+    const VIDEO_EXTS = new Set([".mp4", ".mov", ".webm", ".mkv", ".avi", ".m4v"]);
+    function isVideoPath(p) {
+      const s = String(p || "").toLowerCase();
+      const idx = s.lastIndexOf(".");
+      return idx >= 0 && VIDEO_EXTS.has(s.slice(idx));
+    }
+
+    function openFreeCropModal(imgSrc, label, filenameHint = "cover.png") {
+      return window.MyWeb.modalCropImage({
+        imgSrc,
+        label,
+        filenameHint,
+        aspectRatio: 16 / 10,
+        ratioLabel: "16:10",
+      });
+    }
+
     async function uploadTagImageModal(tag) {
       const label = tag.parent ? `${tag.parent} / ${tag.name}` : tag.name;
       const overlay = document.createElement("div");
@@ -439,7 +456,7 @@
       const okBtn = document.createElement("button");
       okBtn.type = "button";
       okBtn.className = "btn btn-primary";
-      okBtn.textContent = "儲存上傳的封面";
+      okBtn.textContent = "裁剪並儲存封面";
       okBtn.disabled = true;
 
       let chosenUpload = null;
@@ -522,6 +539,8 @@
 
       okBtn.addEventListener("click", async () => {
         if (!chosenUpload) return;
+        const cropped = await openFreeCropModal(chosenUpload.dataUrl, label, chosenUpload.filename);
+        if (!cropped || !cropped.dataUrl) return;
         okBtn.disabled = true;
         try {
           const res = await fetch("/api/tags/upload-image", {
@@ -529,8 +548,8 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               key: tag.key,
-              filename: chosenUpload.filename,
-              data_url: chosenUpload.dataUrl,
+              filename: cropped.filename,
+              data_url: cropped.dataUrl,
             }),
           });
           const data = await res.json();
@@ -578,7 +597,7 @@
       try {
         const res = await fetch(`/api/tags/photos?key=${encodeURIComponent(tag.key)}`, { cache: "no-store" });
         const data = await res.json();
-        const photos = (data && data.ok && Array.isArray(data.photos)) ? data.photos : [];
+        const photos = (data && data.ok && Array.isArray(data.photos)) ? data.photos.filter((p) => !isVideoPath(p)) : [];
         taggedTitle.textContent = `已標記此標籤的圖片（共 ${photos.length} 張，點擊直接設為封面）`;
         if (photos.length === 0) {
           taggedGrid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-dim);font-size:0.8rem;padding:12px;">目前相簿中尚無標記此標籤的圖片</div>';
@@ -606,12 +625,14 @@
           img.style.display = "block";
           btn.appendChild(img);
           btn.addEventListener("click", async () => {
+            const cropped = await openFreeCropModal(`/api/album/media?path=${encodeURIComponent(relPath)}`, label, `${tag.name}.png`);
+            if (!cropped || !cropped.dataUrl) return;
             btn.disabled = true;
             try {
-              const r = await fetch("/api/tags/set-image-from-album", {
+              const r = await fetch("/api/tags/upload-image", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ key: tag.key, path: relPath }),
+                body: JSON.stringify({ key: tag.key, filename: cropped.filename, data_url: cropped.dataUrl }),
               });
               const d = await r.json();
               if (!r.ok || !d.ok) {
@@ -620,7 +641,7 @@
               }
               applySummary(d);
               close();
-              window.MyWeb?.showToast(`已使用相簿圖片設為「${label}」封面`);
+              window.MyWeb?.showToast(`已裁剪並設為「${label}」封面`);
             } catch {
               await window.MyWeb.modalAlert("設定封面請求失敗。", "連線錯誤");
             } finally {

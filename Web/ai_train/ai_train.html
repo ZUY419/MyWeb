@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 訓練 — MyWeb</title>
+  <link rel="stylesheet" href="../common.css" />
+  <link rel="stylesheet" href="./ai_train.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="../index/index.html" class="brand">
+        <span class="brand-mark">M</span>
+        <span>MyWeb</span>
+      </a>
+      <div class="topbar-actions">
+        <a class="btn" href="../photo%20album/photo%20album.html">本地相簿</a>
+        <a class="btn" href="../tags/tags.html">標籤管理</a>
+        <a class="btn" href="../index/index.html">← 回首頁</a>
+        <a class="btn" href="../settings/settings.html">⚙️ 設定</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container ai-main">
+    <div class="ai-head">
+      <div>
+        <h1>AI 訓練資料管理</h1>
+        <p>
+          僅列出<strong>角色子標籤</strong>（自動排除父標籤與 <code class="inline-path">屬性標籤</code> 底下的標籤），
+          且只納入<strong>單一角色標籤</strong>的圖片。每個角色至少需要 <strong id="minReqText">50</strong> 張納入訓練的照片才能開始訓練。
+        </p>
+      </div>
+      <div class="ai-head-actions">
+        <span id="readyBadge" class="badge badge-green">0 個可訓練</span>
+        <span id="totalCharBadge" class="badge badge-blue">0 個角色</span>
+        <span id="totalImgBadge" class="badge badge-muted">0 張已納入</span>
+        <button id="refreshBtn" type="button" class="btn">重新整理</button>
+      </div>
+    </div>
+
+    <div class="ai-toolbar">
+      <input id="aiSearch" type="search" placeholder="搜尋角色或父標籤..." autocomplete="off" />
+      <div class="ai-filter-pills" id="aiFilterPills">
+        <button type="button" class="pill active" data-filter="all">全部角色</button>
+        <button type="button" class="pill" data-filter="ready">可訓練 (≥50)</button>
+        <button type="button" class="pill" data-filter="not-ready">尚未達標</button>
+      </div>
+    </div>
+
+    <div id="aiCmdCard" class="ai-cmd-card">
+      <div class="ai-cmd-title">PyTorch 深度微調指令（已自動套用 <code class="inline-path">Data/AI/excluded.json</code>）</div>
+      <code class="ai-cmd">python Code\Tool\AI\train_tagger.py --min-samples 50 --epochs 15 --batch-size 16</code>
+    </div>
+
+    <section id="aiCharGrid" class="ai-char-grid">
+      <div class="ai-empty">載入 AI 訓練資料統計中...</div>
+    </section>
+  </main>
+
+  <!-- 檢視角色單張圖片與排除/納入控制 -->
+  <div id="charModal" class="mw-modal-overlay hidden">
+    <div class="mw-modal ai-modal">
+      <div class="ai-modal-head">
+        <div>
+          <h3 id="charModalTitle" class="mw-modal-title" style="margin:0;">-</h3>
+          <div id="charModalSub" class="ai-modal-sub">-</div>
+        </div>
+        <button id="charModalClose" type="button" class="btn btn-sm">✕</button>
+      </div>
+      <div id="charPhotosGrid" class="ai-photos-grid"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MyWeb AI 訓練</span>
+      <span><code class="inline-path">Code/Web/ai_train/</code> · <code class="inline-path">Code/Tool/AI/train_tagger.py</code></span>
+    </div>
+  </footer>
+
+  <script src="../common.js"></script>
+  <script src="./ai_train.js"></script>
+</body>
+</html>

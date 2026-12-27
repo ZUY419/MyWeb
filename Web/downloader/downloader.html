@@ -55,6 +55,19 @@
             輸出位置：<code id="envOutputDir" class="inline-path">Data/Picture Data/Twitter/</code>
           </div>
 
+          <div class="dl-queue-box" id="dlQueueBox">
+            <div class="dl-queue-head">
+              <strong>等待下載排隊</strong>
+              <div class="dl-queue-actions">
+                <span id="dlQueueCount" class="badge badge-muted">0 筆</span>
+                <button id="clearQueueBtn" type="button" class="btn btn-sm" disabled>清空排隊</button>
+              </div>
+            </div>
+            <div id="dlQueueList" class="dl-queue-list">
+              <div class="dl-queue-empty">目前沒有排隊中的帳號</div>
+            </div>
+          </div>
+
           <form id="twitterForm" class="dl-form">
             <label class="field">
               <span>帳號名稱或貼文網址</span>
@@ -103,10 +116,12 @@
 
         <div class="dl-card log-card">
           <div class="log-head">
-            <h2>執行狀態與日誌</h2>
+            <div class="log-head-left">
+              <h2>執行狀態與日誌</h2>
+              <span id="jobMeta" class="job-meta-inline">尚無執行中的任務</span>
+            </div>
             <span id="jobBadge" class="badge badge-muted">待命中</span>
           </div>
-          <div id="jobMeta" class="job-meta">尚無執行中的任務。</div>
           <div class="progress-panel" id="progressPanel">
             <div class="progress-track">
               <div id="progressBar" class="progress-fill" style="width: 0%;"></div>
@@ -169,6 +184,24 @@
         </div>
       </section>
 
+      <section class="dl-card" id="redownloadTweetCard">
+        <div class="accounts-head" style="margin-bottom:8px;">
+          <div>
+            <h2>重新下載指定貼文</h2>
+            <p class="accounts-sub">預設改用<strong>免登入公開端點（FxTwitter）</strong>，不帶 Cookie、不消耗個人帳號額度，並內建請求頻率控制與錯誤重試。</p>
+          </div>
+        </div>
+        <form id="redownloadTweetForm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="redownloadTweetInput" type="text" placeholder="貼上貼文網址（https://x.com/.../status/...）或 Tweet ID" autocomplete="off" style="flex:1;min-width:260px;padding:9px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-elevated);color:var(--text);font-size:0.9rem;outline:none;" />
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.84rem;color:var(--text-muted);cursor:pointer;white-space:nowrap;" title="預設不帶 Cookie（走 FxTwitter 公開端點）。僅在抓取你已追蹤通過的私人／受保護帳號貼文時再勾選。">
+            <input id="redownloadUseCookie" type="checkbox" />
+            <span>使用 Cookie（私人貼文）</span>
+          </label>
+          <button id="redownloadTweetBtn" type="submit" class="btn btn-primary">重新下載</button>
+        </form>
+        <div id="redownloadTweetStatus" class="env-path-note hidden" style="margin-top:8px;"></div>
+      </section>
+
       <section class="dl-card accounts-card">
         <div class="accounts-head">
           <div>
@@ -180,41 +213,12 @@
           <div class="accounts-head-actions">
             <span id="accountCountBadge" class="badge badge-blue">0 個帳號</span>
             <button id="clearAccountsBtn" type="button" class="btn btn-sm">清空清單</button>
+            <button id="checkListUpdatesBtn" type="button" class="btn btn-sm">🔍 用清單檢查更新</button>
+            <button id="openAddAccountBtn" type="button" class="btn btn-primary btn-sm">＋ 新增帳號</button>
           </div>
         </div>
 
-        <div class="import-grid">
-          <form id="importListForm" class="import-box">
-            <label class="field">
-              <span>從 Twitter 追蹤清單（List）匯入</span>
-              <div class="inline-form">
-                <input
-                  id="listUrlInput"
-                  type="text"
-                  placeholder="貼上 List 網址（https://x.com/i/lists/...）或 List ID"
-                  autocomplete="off"
-                />
-                <button id="importListBtn" type="submit" class="btn btn-primary">匯入清單</button>
-              </div>
-            </label>
-          </form>
-
-          <form id="manualAddForm" class="import-box">
-            <label class="field">
-              <span>手動新增帳號（可空白／逗號分隔多個）</span>
-              <div class="inline-form">
-                <input
-                  id="manualHandlesInput"
-                  type="text"
-                  placeholder="例如 @Genshin_7 @honkaisr_jp"
-                  autocomplete="off"
-                />
-                <button id="manualAddBtn" type="submit" class="btn">加入清單</button>
-              </div>
-            </label>
-          </form>
-        </div>
-
+        <div id="listCheckNote" class="env-path-note hidden" style="margin-bottom:8px;"></div>
         <div class="accounts-toolbar">
           <input id="accountSearch" type="search" placeholder="篩選清單帳號..." autocomplete="off" />
         </div>
